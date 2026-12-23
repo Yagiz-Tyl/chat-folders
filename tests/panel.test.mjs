@@ -329,3 +329,55 @@ scenario("arama: getirilmemiş sohbetler için yol gösterir", {}, async (b) => 
   await t.click("Sohbetlerimi getir");
   assert.deepEqual(await t.rows(), ["Özvektör nedir"]);
 });
+
+scenario("uzun öneri listesinde işaret kaldırınca liste başa sarmaz", { titles: Array.from({ length: 60 }, (_, n) => `Fizik konusu ${n}`) }, async (b) => {
+  await seed(b, { folders: [folder(1, "Fizik")], chats: [] });
+  const t = await openTab(b);
+  await t.click("Sohbet klasörlerini aç");
+  await t.click("Klasörsüz sohbetler");
+  await t.click("Sohbetlerimi getir");
+  await t.click("60 sohbet için klasör önerisi var");
+  await t.click("Fizik konusu 45");
+  await t.sees("59 sohbeti yerleştir");
+  assert.ok(await t.ask(({ all }) => all(".review")[0].scrollTop) > 500);
+});
+
+scenario("rastgele 400 işlemden sonra kayıtlar tutarlı kalır", {}, async (b) => {
+  const problems = await b.worker.evaluate(async () => {
+    let seed = 7;
+    const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    const uuid = (n) => `${String(n).padStart(8, "0")}-1111-4222-8333-444444444444`;
+    const some = (list) => list[rnd(list.length)];
+    const found = [];
+    const text = (d) => JSON.stringify([d.folders, d.chats].map((l) => l.map((x) => JSON.stringify(x)).sort()));
+    await actions.accept();
+    for (let i = 0; i < 400; i++) {
+      const { folders, chats } = await actions.read();
+      const f = some(folders)?.id ?? null;
+      const item = () => ({ chat: { site: some(["claude", "chatgpt"]), id: uuid(rnd(40)), title: `Başlık ${rnd(9)}` }, patch: some([{ folderId: f }, { folderId: null }, { tags: ["AI", "ai", `t${rnd(4)}`] }, { tags: [] }, { pinned: rnd(2) === 1 }]) });
+      const step = rnd(7);
+      try {
+        if (step === 0) await mutate("createFolder", { name: `K${rnd(12)}`, parentId: rnd(2) ? f : null });
+        else if (step === 1 && f) await mutate("updateFolder", { id: f, patch: some([{ parentId: some(folders).id }, { parentId: null }, { name: `Y${rnd(9)}` }]) });
+        else if (step === 2 && f && rnd(3) === 0) {
+          const before = text(plain(state));
+          const removed = await mutate("deleteFolder", { id: f });
+          await mutate("put", removed);
+          if (text(plain(state)) !== before) found.push(`${i}: silmeyi geri alma farklı`);
+        } else if (step === 3) await mutate("saveMany", { items: [item(), item(), item()] });
+        else if (step === 4 && rnd(5) === 0) await mutate("put", { folders, chats, backup: true });
+        else await mutate("saveChat", item());
+      } catch (error) {
+        if (!/Alt klasör/.test(error.message)) found.push(`${i}: ${error.message}`);
+      }
+      const now = state;
+      for (const x of now.folders.values()) if (x.parentId && (!now.folders.has(x.parentId) || now.folders.get(x.parentId).parentId)) found.push(`${i}: klasör bağı`);
+      for (const c of now.chats.values()) if (c.folderId ? !now.folders.has(c.folderId) : !c.tags.length && !c.pinned) found.push(`${i}: sohbet bağı`);
+    }
+    const memory = text(plain(state));
+    state = null;
+    if (text(await actions.read()) !== memory) found.push("diskteki kayıt farklı");
+    return found;
+  });
+  assert.deepEqual(problems.slice(0, 5), []);
+});

@@ -743,7 +743,13 @@
     const caret = shadow.activeElement?.selectionStart;
     const rowKeys = () => [...listSlot.querySelectorAll('[data-focus^="row:"]')].map((el) => el.dataset.focus);
     const place = rowKeys().indexOf(active);
+    // Alt penceredeki listeler yeniden çizilince başa sarmasın.
+    const scrollers = () => [...sheetBox.querySelectorAll(".review, .options, .copies")];
+    const offsets = scrollers().map((el) => el.scrollTop);
+    const kind = sheetBox.dataset.kind;
     draw();
+    sheetBox.dataset.kind = sheet?.kind ?? "";
+    if (kind === sheetBox.dataset.kind) scrollers().forEach((el, i) => { el.scrollTop = offsets[i] ?? 0; });
     for (const el of inputs()) if (values.has(el.dataset.focus)) el.value = values.get(el.dataset.focus);
     if (!active || focus(active, caret, true) || place < 0) return;
     // Odaktaki satır listeden çıktıysa (ör. klasöre kondu) sıradaki satıra geç.
