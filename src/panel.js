@@ -23,10 +23,12 @@
   let selecting = false;
   let copies = null; // eski kopyaların listesi (ayarlar açılınca okunur)
   let index = null; // klasör önerisi için kelime dizini
+  let hints = new Map(); // başlık -> önerilen klasör; dizin yenilenince boşalır
+  const declined = new Set(); // toplu öneride işareti kaldırılanlar
   const activeTags = new Set();
   let ui = { open: false, accepted: false, tabHidden: false, shortcut: "" };
   let view = "folders"; // "folders" | "loose"
-  let sheet = null; // { kind: "chat", chat } | { kind: "bulk" } | { kind: "folder", id, confirm } | { kind: "menu", confirm }
+  let sheet = null; // { kind: "chat", chat } | { kind: "bulk" } | { kind: "suggest" } | { kind: "folder", id, confirm } | { kind: "menu", confirm }
   let returnFocus = null;
   let adding = false;
   let query = "";
@@ -166,15 +168,19 @@
 
   // Seçilen sohbetlerin hepsine aynı değişikliği uygular; tek dokunuşla geri alınır.
   async function changePicked(patchFor, message) {
-    const list = [...picked.values()];
-    const undo = list.map((chat) => {
+    const items = [...picked.values()].map((chat) => ({ chat, patch: patchFor(chats.get(chatKey(chat))) }));
+    if (await saveMany(items, message)) stopSelecting();
+  }
+
+  async function saveMany(items, message) {
+    const undo = items.map(({ chat }) => {
       const { folderId = null, tags = [] } = chats.get(chatKey(chat)) ?? {};
       return { chat, patch: { folderId, tags } };
     });
     closeSheet();
-    if (await run("saveMany", { items: list.map((chat) => ({ chat, patch: patchFor(chats.get(chatKey(chat))) })) }) === undefined) return;
-    stopSelecting();
-    toast(`${list.length} sohbet ${message}`, "Geri al", () => run("saveMany", { items: undo }));
+    if (await run("saveMany", { items }) === undefined) return false;
+    toast(`${items.length} sohbet ${message}`, "Geri al", () => run("saveMany", { items: undo }));
+    return true;
   }
 
   const placePicked = (folderId) => changePicked(() => ({ folderId }),
@@ -265,6 +271,34 @@
           submit: (text) => changePicked((old) => ({ tags: [...(old?.tags ?? []), ...text.split(",")] }), "etiketlendi."),
         })),
       saved.some((c) => c?.folderId) && button("Klasörden çıkar", () => placePicked(null)),
+    ];
+  }
+
+  // Önerileri klasör klasör gösterir. Kullanıcı onaylamadan hiçbir sohbet taşınmaz.
+  function suggestSheet() {
+    const groups = Map.groupBy(suggestions(), (s) => s.folderId);
+    const chosen = [...groups.values()].flat().filter((s) => !declined.has(chatKey(s.chat)));
+    let room = PAGE * 2; // çok uzun öneri listesi paneli dondurmasın
+    const shown = folderTree().filter((f) => groups.has(f.id)).map((f) => [f, groups.get(f.id).slice(0, Math.max(0, room)), room -= groups.get(f.id).length]);
+    const visible = shown.flatMap(([, list]) => list);
+    const ready = chosen.filter((s) => visible.includes(s));
+    return [
+      sheetHead("Klasör önerileri"),
+      h("p", { class: "soft" }, "Başlıklara bakılarak tarayıcında hesaplandı. Uymayanların işaretini kaldır."),
+      h("div", { class: "review" }, shown.filter(([, list]) => list.length).map(([folder, list]) => h("section", null,
+        h("h3", { class: "place" }, folderIcon(folder), h("span", { class: "cut" }, pathName(folder))),
+        list.map(({ chat }, i) => {
+          const key = chatKey(chat);
+          return h("label", { class: "option", title: name(chat) },
+            h("input", {
+              type: "checkbox", checked: !declined.has(key), "data-focus": `hint:${key}`, "data-first": i === 0,
+              onchange: () => { declined.has(key) ? declined.delete(key) : declined.add(key); render(); },
+            }), h("span", { class: "cut" }, name(chat)));
+        })))),
+      h("button", {
+        type: "button", class: "btn main", disabled: !ready.length, "data-focus": "hint-apply",
+        onclick: () => saveMany(ready.map(({ chat, folderId }) => ({ chat, patch: { folderId } })), "önerilen klasörlere kondu."),
+      }, `${ready.length} sohbeti yerleştir`),
     ];
   }
 
@@ -374,10 +408,16 @@
   const when = (time) => new Date(time).toLocaleString("tr", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
   function suggest(chat) {
-    index ??= SK.suggestionIndex(folders.values(), chats.values());
-    const id = SK.suggestFolder(index, name(chat));
-    return folders.has(id) ? id : null;
+    if (!index) {
+      index = SK.suggestionIndex(folders.values(), chats.values());
+      hints = new Map();
+    }
+    const title = name(chat);
+    if (!hints.has(title)) hints.set(title, SK.suggestFolder(index, title));
+    return hints.get(title);
   }
+
+  const suggestions = () => (folders.size ? looseChats() : []).map((chat) => ({ chat, folderId: suggest(chat) })).filter((s) => s.folderId);
 
   function saveCollapsed() {
     call("setCollapsed", { ids: [...collapsed] }).catch(() => {});
@@ -504,7 +544,9 @@
         h("p", { class: "soft" }, "Bu sayfada görünen sohbetlerin burada listelenir. Her birinin yanındaki “Klasöre koy” ile yerini seçersin."),
         button("Sohbetlerimi getir", listPage, "main"));
     }
+    const hinted = selecting ? 0 : suggestions().length;
     return h("div", null,
+      hinted > 0 && button(`${hinted} sohbet için klasör önerisi var`, () => { declined.clear(); openSheet({ kind: "suggest" }); }, "wide hinted", "hints"),
       list.length
         ? chatList(list, "loose")
         : h("p", { class: "guide" }, "Getirdiğin bütün sohbetler klasörlerde."),
@@ -637,7 +679,7 @@
       bar.hidden = !selecting || Boolean(problem);
       barCount.textContent = `${picked.size} seçildi`;
       barButton.disabled = !picked.size;
-      const content = sheet && { chat: chatSheet, bulk: bulkSheet, folder: folderSheet, menu: menuSheet }[sheet.kind](sheet);
+      const content = sheet && { chat: chatSheet, bulk: bulkSheet, suggest: suggestSheet, folder: folderSheet, menu: menuSheet }[sheet.kind](sheet);
       sheetBox.replaceChildren(...(content || []).filter(Boolean));
       sheetBox.hidden = shade.hidden = !sheet;
     });

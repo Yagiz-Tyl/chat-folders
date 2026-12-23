@@ -131,6 +131,11 @@ button.chip:hover { background: var(--raised); }
 .copies button { justify-content: space-between; }
 .option .check { margin-left: auto; color: var(--main); }
 .stack { display: grid; gap: 8px; }
+.review { max-height: 46vh; overflow-y: auto; margin: 0 -8px; padding: 0 8px; }
+.review section + section { margin-top: 12px; }
+.review .option { padding-left: 26px; cursor: pointer; }
+.review input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--main); cursor: pointer; }
+.hinted { margin: 4px 0 8px; color: var(--main); }
 .swatches { display: flex; gap: 6px; }
 .swatch { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; }
 .swatch[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); }

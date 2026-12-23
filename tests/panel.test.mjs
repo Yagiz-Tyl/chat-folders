@@ -223,3 +223,19 @@ scenario("5.000 sohbet: açılış ve arama hızlı", {}, async (b) => {
   console.log(`# açılış ${open} ms, arama ${Date.now() - time} ms`);
   assert.ok(open < 3000);
 });
+
+scenario("öneriler: gözden geçirilir, işareti kaldırılan kalır, geri alınır", { titles: ["Fizik ödevi", "Fizik sınavı", "Akşam yemeği", "Matematik türev"] }, async (b) => {
+  await seed(b, { folders: [folder(1, "Fizik"), folder(2, "Matematik")], chats: [] });
+  const t = await openTab(b);
+  await t.click("Sohbet klasörlerini aç");
+  await t.click("Klasörsüz sohbetler");
+  await t.click("Sohbetlerimi getir");
+  await t.click("3 sohbet için klasör önerisi var");
+  assert.equal((await saved(b)).chats.length, 0, "onaysız taşındı");
+  await t.click("Fizik sınavı");
+  await t.click("2 sohbeti yerleştir");
+  await t.sees("2 sohbet önerilen klasörlere kondu");
+  assert.deepEqual((await saved(b)).chats.map((c) => [c.title, c.folderId]).sort(), [["Fizik ödevi", id(901)], ["Matematik türev", id(902)]]);
+  await t.click("Geri al");
+  await t.until(async () => (await saved(b)).chats.length === 0, "geri alma");
+});

@@ -66,7 +66,7 @@ export async function openTab({ context }, url = "https://claude.ai/new") {
       functionDeclaration: `function (...args) {
         const all = (q) => [...this.querySelectorAll(q)].filter((e) => e.getClientRects().length);
         const label = (e) => e.getAttribute("aria-label") || e.textContent.trim().replace(/\\s+/g, " ");
-        const byLabel = (t) => { const list = all("button, a, input, select, label"); return list.find((e) => label(e) === t || e.textContent.trim() === t) || list.find((e) => label(e).startsWith(t)); };
+        const byLabel = (t) => { const open = all(".sheet").length > 0; const list = all("button, a, input, select, label").filter((e) => !open || e.closest(".sheet, .toast")); return list.find((e) => label(e) === t || e.textContent.trim() === t) || list.find((e) => label(e).startsWith(t)); };
         return (${fn}).call(this, { all, label, byLabel, root: this }, ...args); }`,
     });
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
