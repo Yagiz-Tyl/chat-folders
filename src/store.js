@@ -1,4 +1,4 @@
-// Panelin arka planla konuşması. Kayıtların kendisi service-worker.js içinde yönetilir.
+// Panelin arka planla konuşması. Kayıtların kendisi service-worker-<sürüm>.js içinde yönetilir.
 (() => {
   const folders = new Map();
   const chats = new Map();
@@ -32,7 +32,7 @@
   }
 
   const backup = () => JSON.stringify(
-    { format: "sohbet-klasorleri", version: 1, folders: [...folders.values()], chats: [...chats.values()] }, null, 2,
+    { format: "sohbet-klasorleri", version: 2, folders: [...folders.values()], chats: [...chats.values()] }, null, 2,
   );
 
   Object.assign(SK, { folders, chats, call, reload, backup, parseBackup });

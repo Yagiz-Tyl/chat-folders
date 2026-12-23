@@ -1,4 +1,4 @@
-# Sohbet Klasörleri 0.2.0
+# Sohbet Klasörleri 0.3.0
 
 ChatGPT ve Claude sohbetlerini ortak klasör ve etiketlerle düzenleyen Chrome eklentisi.
 
@@ -7,7 +7,9 @@ ChatGPT ve Claude sohbetlerini ortak klasör ve etiketlerle düzenleyen Chrome e
 Bağımsız bir eklentidir; OpenAI ya da Anthropic ile bağlantısı yoktur.
 
 ## Ne yapar
-- Sohbetleri klasöre koyar, etiketler ve arar. Klasörler iki sitede ortaktır.
+- Sohbetleri klasör ve alt klasörlere koyar, etiketler, sabitler ve arar. Klasörler iki sitede ortaktır.
+- Birden çok sohbeti tek seferde taşır, başlığa bakarak klasör önerir. Öneri tarayıcıda hesaplanır.
+- Kayıtların son 10 eski halini tutar; istenince geri döner.
 - Kayıtları yalnızca tarayıcıda, AES-256-GCM ile şifreli saklar. Anahtar aynı tarayıcı profilindedir.
 - Sunucusu ve izleme aracı yoktur. Mesajları, şifreleri, çerezleri ve API anahtarlarını okumaz.
 - Sohbet listesini yalnızca düğmeye basıldığında, o an ekranda yüklü başlıklardan okur.
@@ -26,7 +28,10 @@ Kenardaki klasör düğmesi, araç çubuğu simgesi ya da Option+Shift+K (Window
 
 ## Dosyalar
 - `src/sites.js`: sitelerin adres ve sayfa yapısı. Bir site değişirse yalnızca burası güncellenir.
-- `src/model.js`: kayıt biçimi ve denetimi.
-- `src/vault.js`: şifreleme. `src/service-worker.js`: kayıtların yönetimi, kısayol.
+- `src/model.js`: kayıt biçimi, denetimi ve klasör önerisi.
+- `src/vault.js`: şifreleme. `src/service-worker-<sürüm>.js`: kayıtların yönetimi, eski kopyalar, kısayol. Her sürümde dosyanın adı, içindeki `VERSION` ve `manifest.json` birlikte değişir.
 - `src/store.js`, `src/panel.js`, `src/styles.js`: panel.
 - `gizlilik.html`: gizlilik politikası.
+
+## Geliştiren
+[Yagiz-Tyl](https://github.com/Yagiz-Tyl). Kod yazımında Claude'dan yardım alındı.

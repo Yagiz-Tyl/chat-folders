@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Sohbet Klasörleri",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ChatGPT ve Claude sohbetlerini klasör ve etiketlerle düzenler. Bağımsız bir eklentidir. Kayıtlar yalnızca bu tarayıcıda, şifreli saklanır.",
-  "minimum_chrome_version": "111",
+  "minimum_chrome_version": "117",
   "permissions": [
     "storage",
     "unlimitedStorage"
@@ -17,7 +17,7 @@
     "default_title": "Sohbet Klasörleri"
   },
   "background": {
-    "service_worker": "src/service-worker.js"
+    "service_worker": "src/service-worker-0.3.0.js"
   },
   "content_scripts": [
     {

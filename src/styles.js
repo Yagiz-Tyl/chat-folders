@@ -12,7 +12,7 @@ SK.css = `
   --main: #6cc7c4; --main-ink: #0f2626; --main-soft: #24403f; --danger: #f08d84;
   color-scheme: dark;
 }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
 h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
@@ -53,6 +53,7 @@ header h1 { font-size: 16px; font-weight: 650; flex: 1; }
 .btn:hover { background: var(--raised); }
 .btn.main { background: var(--main); border-color: var(--main); color: var(--main-ink); }
 .btn.main:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .45; cursor: default; }
 .btn.small { min-height: 30px; padding: 3px 10px; font-size: 13px; }
 .btn.wide { width: 100%; }
 .btn.danger { color: var(--danger); }
@@ -72,7 +73,12 @@ header h1 { font-size: 16px; font-weight: 650; flex: 1; }
 .tabs button[aria-selected=true] { color: var(--ink); border-color: var(--main); }
 .count { color: var(--soft); font-weight: 400; font-variant-numeric: tabular-nums; }
 
+.tools { display: flex; justify-content: flex-end; gap: 14px; margin-bottom: 2px; }
+.link { color: var(--main); font-weight: 550; font-size: 13px; min-height: 28px; }
+.link:hover { text-decoration: underline; }
+
 .group { border-radius: 8px; }
+.group .group { margin-left: 26px; }
 .group.over { background: var(--main-soft); outline: 2px dashed var(--main); }
 .head { display: flex; align-items: center; }
 .fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; font-weight: 600; }
@@ -80,6 +86,9 @@ header h1 { font-size: 16px; font-weight: 650; flex: 1; }
 .fold[aria-expanded=true] .chevron { transform: rotate(90deg); }
 .group ul { padding: 0 0 8px 26px; }
 .none { color: var(--soft); padding: 0 0 10px 26px; font-size: 13px; }
+.rest { margin: 0 0 8px 26px; }
+.row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
+.row input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--main); cursor: pointer; }
 .row { display: flex; align-items: center; gap: 6px; min-height: 36px; }
 .row .text { flex: 1; min-width: 0; }
 .row a { display: block; color: inherit; text-decoration: none; }
@@ -99,6 +108,10 @@ button.chip:hover { background: var(--raised); }
 .search { display: grid; gap: 8px; }
 .add { margin-top: 10px; }
 
+/* Toplu seçim */
+.bar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+.bar span { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* Alt pencere */
 .shade { position: absolute; inset: 0; background: rgb(10 20 20 / .45); }
 .sheet {
@@ -112,7 +125,12 @@ button.chip:hover { background: var(--raised); }
 .option { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 8px; border-radius: 8px; }
 .option:hover { background: var(--raised); }
 .option:focus-visible { outline-offset: -2px; }
+.option.sub { padding-left: 34px; }
+.option .hint { margin-left: auto; color: var(--main); font-size: 12px; flex: none; }
+.copies { max-height: 190px; overflow-y: auto; margin: 0 -8px; }
+.copies button { justify-content: space-between; }
 .option .check { margin-left: auto; color: var(--main); }
+.stack { display: grid; gap: 8px; }
 .swatches { display: flex; gap: 6px; }
 .swatch { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; }
 .swatch[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -124,6 +142,7 @@ button.chip:hover { background: var(--raised); }
   display: flex; gap: 12px; align-items: center; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 10px 14px;
 }
 .panel .toast { position: absolute; left: 12px; right: 12px; bottom: 12px; }
+.panel.selecting .toast { bottom: 68px; }
 .note { position: fixed; right: 16px; top: 42%; width: 300px; z-index: 2147483000; }
 .toast span { flex: 1; overflow-wrap: anywhere; }
 .toast button { font-weight: 600; text-decoration: underline; flex: none; }

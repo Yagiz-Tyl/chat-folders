@@ -21,10 +21,21 @@
     const name = clean(String(f?.name ?? "")).slice(0, 80);
     if (!ID.test(f?.id) || !name) return null;
     const color = COLORS.includes(f.color) ? f.color : COLORS[0];
-    return { id: f.id, name, color, createdAt: Number(f.createdAt) || Date.now() };
+    const parentId = ID.test(f.parentId) && f.parentId !== f.id ? f.parentId : null;
+    return { id: f.id, name, color, parentId, createdAt: Number(f.createdAt) || Date.now() };
   }
 
-  // Klasörü de etiketi de olmayan sohbet saklanmaz; onun için de null döner.
+  // Klasörler en çok iki kat olur: üst klasör ve alt klasör. Üstü olmayan, kendisi
+  // alt klasör olan ya da döngü kuran bağlar koparılır; klasör en üste çıkar.
+  function fixParents(folders) {
+    for (const [id, f] of folders) {
+      if (!f.parentId) continue;
+      const parent = folders.get(f.parentId);
+      if (!parent || parent.parentId) folders.set(id, { ...f, parentId: null });
+    }
+  }
+
+  // Klasörü ve etiketi olmayan, sabitlenmemiş sohbet saklanmaz; onun için de null döner.
   function cleanChat(c, hasFolder) {
     if (typeof c?.site !== "string" || !Object.hasOwn(SITES, c.site) || !ID.test(c.id)) return null;
     const chat = {
@@ -33,9 +44,41 @@
       title: clean(String(c.title ?? "")),
       folderId: hasFolder(c.folderId) ? c.folderId : null,
       tags: cleanTags(c.tags),
+      pinned: c.pinned === true,
     };
-    return chat.folderId || chat.tags.length ? chat : null;
+    return chat.folderId || chat.tags.length || chat.pinned ? chat : null;
   }
 
-  Object.assign(SK, { COLORS, lower, chatKey, cleanTags, cleanFolder, cleanChat });
+  // ---- Klasör önerisi ----
+  // Başlıktaki kelimeleri, klasör adları ve klasörlerdeki başlıklarla karşılaştırır.
+  // Türkçe ekler ("rapor", "raporu") aynı sayılsın diye kelimelerin ilk 5 harfine bakar.
+  const COMMON = new Set(["nasıl", "nedir", "neden", "hangi", "için", "daha", "olan", "olarak", "yeni", "sohbet", "about", "with", "what", "from", "your", "this", "that", "help", "chat"]);
+  const stems = (text) => new Set(
+    (lower(text).match(/[\p{L}\p{N}]{4,}/gu) || []).filter((word) => !COMMON.has(word)).map((word) => word.slice(0, 5)),
+  );
+
+  function suggestionIndex(folders, chats) {
+    const index = new Map(); // kök -> Map(klasör -> puan)
+    const add = (stem, id, points, max) => {
+      if (!index.has(stem)) index.set(stem, new Map());
+      const scores = index.get(stem);
+      scores.set(id, Math.min((scores.get(id) || 0) + points, max));
+    };
+    for (const chat of chats) if (chat.folderId) for (const stem of stems(chat.title)) add(stem, chat.folderId, 1, 3);
+    for (const folder of folders) for (const stem of stems(folder.name)) add(stem, folder.id, 3, 6);
+    return index;
+  }
+
+  // Yeterince güçlü ve tek bir aday yoksa null döner.
+  function suggestFolder(index, title) {
+    const totals = new Map();
+    for (const stem of stems(title)) {
+      const scores = index.get(stem);
+      if (scores) for (const [id, points] of scores) totals.set(id, (totals.get(id) || 0) + points / scores.size);
+    }
+    const [best, second] = [...totals].sort((a, b) => b[1] - a[1]);
+    return best && best[1] >= 2 && best[1] > (second?.[1] ?? 0) ? best[0] : null;
+  }
+
+  Object.assign(SK, { COLORS, lower, chatKey, cleanTags, cleanFolder, cleanChat, fixParents, suggestionIndex, suggestFolder });
 })();

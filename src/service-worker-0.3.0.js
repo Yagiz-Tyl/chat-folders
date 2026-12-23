@@ -1,9 +1,12 @@
 // Kayıtların tek sahibi. Paneller yalnızca aşağıdaki işlemleri isteyebilir.
+// Dosya adı her sürümde değişmeli: ad aynı kalırsa Chrome eski kodu çalıştırmaya devam edebiliyor.
+const VERSION = "0.3.0";
 importScripts("sites.js", "model.js", "vault.js");
 
-const { COLORS, clean, lower, chatKey, cleanTags, cleanFolder, cleanChat, vault } = SK;
+const { COLORS, clean, lower, chatKey, cleanTags, cleanFolder, cleanChat, fixParents, vault } = SK;
 const store = chrome.storage.local;
-const CONSENT = 1; // Neyin saklandığı değişirse artır: bilgilendirme yeniden gösterilir.
+const CONSENT = 2; // Neyin saklandığı değişirse artır: bilgilendirme yeniden gösterilir.
+const HISTORY_LIMIT = 10;
 
 // Site sekmelerinde çalışan kod depoya doğrudan erişemesin.
 const ready = store.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
@@ -46,9 +49,26 @@ async function migrate(all, next) {
   }
 }
 
+const plain = ({ folders, chats }) => ({ folders: [...folders.values()], chats: [...chats.values()] });
+
 async function persist(next) {
-  const value = { folders: [...next.folders.values()], chats: [...next.chats.values()] };
-  await store.set({ vault: await vault.seal(value) });
+  await store.set({ vault: await vault.seal(plain(next)) });
+}
+
+// ---- Eski kopyalar ----
+// Kayıtların önceki halleri de şifreli durur: günün ilk değişikliğinden, yedek
+// yüklemeden ve eski bir kopyaya dönmeden önce birer tane alınır.
+const getHistory = async () => (await store.get("history")).history || [];
+const day = (time) => new Date(time).toDateString();
+
+async function keepCopy(current, always) {
+  if (!current.folders.size && !current.chats.size) return null;
+  const history = await getHistory();
+  if (!always && history.length && day(history[0].at) === day(Date.now())) return null;
+  const at = Math.max(Date.now(), (history[0]?.at ?? 0) + 1);
+  const copy = { at, folders: current.folders.size, chats: current.chats.size, vault: await vault.seal(plain(current)) };
+  await store.set({ history: [copy, ...history].slice(0, HISTORY_LIMIT) });
+  return at;
 }
 
 // Gelen kayıtları denetleyip ekler; eklenen sohbet sayısını döndürür.
@@ -61,6 +81,7 @@ function merge(target, { folders, chats }) {
     target.chats.set(chatKey(chat), chat);
     count++;
   }
+  fixParents(target.folders);
   return count;
 }
 
@@ -70,11 +91,15 @@ const mutations = {
     const key = chatKey(chat);
     const old = next.chats.get(key);
     const merged = cleanChat(
-      { folderId: old?.folderId, tags: old?.tags, ...patch, site: chat.site, id: chat.id, title: chat.title || old?.title },
+      { folderId: old?.folderId, tags: old?.tags, pinned: old?.pinned, ...patch, site: chat.site, id: chat.id, title: chat.title || old?.title },
       (id) => next.folders.has(id),
     );
     if (merged) next.chats.set(key, merged);
     else next.chats.delete(key);
+  },
+  // Toplu işlem: hepsi birlikte kaydedilir ya da hiçbiri kaydedilmez.
+  saveMany(next, { items }) {
+    for (const item of items) mutations.saveChat(next, item);
   },
   refreshTitles(next, { chats }) {
     let changed = false;
@@ -86,13 +111,15 @@ const mutations = {
     }
     return { unchanged: !changed };
   },
-  createFolder(next, { name }) {
+  createFolder(next, { name, parentId = null }) {
     const list = [...next.folders.values()];
-    const existing = list.find((f) => lower(f.name) === lower(clean(name)));
+    const parent = next.folders.get(parentId);
+    if (parentId && (!parent || parent.parentId)) throw new Error("Alt klasör buraya eklenemiyor.");
+    const existing = list.find((f) => (f.parentId ?? null) === parentId && lower(f.name) === lower(clean(name)));
     if (existing) return existing.id;
     const count = (color) => list.filter((f) => f.color === color).length;
     const color = COLORS.reduce((best, c) => (count(c) < count(best) ? c : best));
-    const folder = cleanFolder({ id: crypto.randomUUID(), name, color, createdAt: Date.now() });
+    const folder = cleanFolder({ id: crypto.randomUUID(), name, color, parentId, createdAt: Date.now() });
     if (!folder) throw new Error("Klasör adı boş olamaz.");
     next.folders.set(folder.id, folder);
     return folder.id;
@@ -100,19 +127,26 @@ const mutations = {
   updateFolder(next, { id, patch }) {
     const old = next.folders.get(id);
     const folder = old && cleanFolder({ ...old, ...patch, id });
-    if (folder) next.folders.set(id, folder);
+    if (!folder) return;
+    const hasChildren = [...next.folders.values()].some((f) => f.parentId === id);
+    if (folder.parentId && hasChildren) throw new Error("Alt klasörleri olan bir klasör başka klasöre taşınamaz.");
+    next.folders.set(id, folder);
+    fixParents(next.folders);
   },
-  // Geri alınabilsin diye silinen klasörü ve sohbetlerin eski halini döndürür.
+  // Alt klasörler silinmez, en üste çıkar. Geri alınabilsin diye silinen klasörü,
+  // alt klasörlerin ve sohbetlerin eski halini döndürür.
   deleteFolder(next, { id }) {
     const folder = next.folders.get(id);
     if (!folder) return null;
     const affected = [...next.chats.values()].filter((c) => c.folderId === id);
+    const children = [...next.folders.values()].filter((f) => f.parentId === id);
     next.folders.delete(id);
+    fixParents(next.folders);
     for (const chat of affected) {
-      if (chat.tags.length) next.chats.set(chatKey(chat), { ...chat, folderId: null });
+      if (chat.tags.length || chat.pinned) next.chats.set(chatKey(chat), { ...chat, folderId: null });
       else next.chats.delete(chatKey(chat));
     }
-    return { folders: [folder], chats: affected };
+    return { folders: [folder, ...children], chats: affected };
   },
   put(next, data) {
     if (!Array.isArray(data?.folders) || !Array.isArray(data?.chats)) throw new Error("Kayıt biçimi tanınmadı.");
@@ -131,8 +165,11 @@ const actions = {
     const ui = await getUi();
     const command = (await chrome.commands.getAll()).find((c) => c.name === "_execute_action");
     return {
+      version: VERSION,
       open: ui.open === true,
       accepted: ui.consent === CONSENT,
+      returning: ui.consent > 0 && ui.consent < CONSENT,
+      collapsed: ui.collapsed || [],
       tabHidden: ui.tabHidden === true,
       shortcut: command?.shortcut || "",
     };
@@ -142,10 +179,27 @@ const actions = {
     await store.set({ ui: { ...(await getUi()), tabHidden: hidden === true } });
     notify();
   },
+  setCollapsed: async ({ ids }) => {
+    const { folders } = await load();
+    await store.set({ ui: { ...(await getUi()), collapsed: ids.filter((id) => id === "pinned" || folders.has(id)) } });
+  },
   accept: async () => store.set({ ui: { ...(await getUi()), consent: CONSENT } }),
   read: async () => {
-    const { folders, chats } = await load();
-    return { folders: [...folders.values()], chats: [...chats.values()] };
+    return plain(await load());
+  },
+  history: async () => (await getHistory()).map(({ at, folders, chats }) => ({ at, folders, chats })),
+  // Asıl kayıt açılamıyorsa da çalışır. Şimdiki halin kopyasının zamanını döndürür.
+  restore: async ({ at }) => {
+    const copy = (await getHistory()).find((c) => c.at === at);
+    if (!copy) throw new Error("Bu kopya artık yok.");
+    const next = { folders: new Map(), chats: new Map() };
+    merge(next, await vault.open(copy.vault));
+    const current = await load().catch(() => null);
+    const undo = current && await keepCopy(current, true);
+    await persist(next);
+    state = next;
+    notify();
+    return { undo };
   },
   wipe: async () => {
     const { tabHidden = false } = await getUi();
@@ -164,6 +218,7 @@ async function mutate(op, args) {
   const next = { folders: new Map(now.folders), chats: new Map(now.chats) };
   const result = mutations[op](next, args);
   if (result?.unchanged) return null;
+  await keepCopy(now, op === "put" && args.backup === true);
   await persist(next);
   state = next;
   notify();
