@@ -320,3 +320,12 @@ scenario("5.000 klasörsüz sohbette öneriler paneli dondurmaz", {}, async (b) 
   console.log(`# öneri listesi ${Date.now() - time} ms`);
   assert.ok(Date.now() - time < 2000);
 });
+
+scenario("arama: getirilmemiş sohbetler için yol gösterir", {}, async (b) => {
+  await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
+  const t = await openTab(b);
+  await t.click("Sohbet klasörlerini aç");
+  await t.fill("Sohbet ya da etiket ara", "ozvektor", false);
+  await t.click("Sohbetlerimi getir");
+  assert.deepEqual(await t.rows(), ["Özvektör nedir"]);
+});

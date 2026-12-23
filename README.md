@@ -21,7 +21,7 @@ Ayrıntılar `gizlilik.html` dosyasında.
 2. `chrome://extensions` adresinde **Geliştirici modu**nu aç, **Paketlenmemiş öğe yükle** ile bu klasörü seç.
 3. Açık ChatGPT ve Claude sekmelerini yenile.
 
-Güncellemede dosyaları aynı klasörde değiştir, `chrome://extensions` sayfasında eklentinin yenile simgesine bas ve sekmeleri yenile.
+Güncellemede dosyaları aynı klasörde değiştir, `chrome://extensions` sayfasında eklentinin yenile simgesine bas ve sekmeleri yenile. Eski bir sürüme dönerken bu adımı atlama: yenilemeden Chrome'u kapatıp açarsan panel, yenile simgesine basılana kadar görünmez (kayıtlar silinmez).
 
 ## Açma
 Kenardaki klasör düğmesi, araç çubuğu simgesi ya da Option+Shift+K (Windows'ta Alt+Shift+K). Kısayol `chrome://extensions/shortcuts` sayfasından değişir.

@@ -561,7 +561,10 @@
     const list = results();
     return h("div", { style: "padding-top:10px" }, toolRow(list), list.length
       ? chatList(list, "results", { showFolder: true })
-      : h("p", { class: "guide soft" }, "Eşleşen sohbet yok. Başka bir kelime dene."));
+      : h("div", { class: "guide" },
+          h("p", { class: "soft" }, "Eşleşen sohbet yok. Başka bir kelime dene."),
+          !seen.size && h("p", { class: "soft" }, "Klasöre koymadığın sohbetler ancak listeye getirince aranır."),
+          !seen.size && button("Sohbetlerimi getir", listPage, "wide", "list")));
   }
 
   // "Birden çok seç" ve seçim sırasında "Tümünü seç".
