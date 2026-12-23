@@ -4,3 +4,5 @@
 *.crx
 *.zip
 sohbet-klasorleri-*.json
+node_modules/
+package-lock.json

@@ -32,7 +32,7 @@
   }
 
   const backup = () => JSON.stringify(
-    { format: "sohbet-klasorleri", version: 2, folders: [...folders.values()], chats: [...chats.values()] }, null, 2,
+    { format: "sohbet-klasorleri", version: 2, folders: [...folders.values()], chats: [...chats.values()] },
   );
 
   Object.assign(SK, { folders, chats, call, reload, backup, parseBackup });

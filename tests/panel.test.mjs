@@ -1,8 +1,8 @@
 // Çalıştırma: node --test tests/*.test.mjs   (Playwright ve Chromium gerekir, bkz. README)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
-import { launch, openTab, seed, saved, id } from "./tarayici.mjs";
+import { readFile, readdir } from "node:fs/promises";
+import { launch, openTab, seed, saved, id, EXTENSION } from "./tarayici.mjs";
 
 const TITLES = ["Introduction to AI", "Özvektör nedir", "Fizik ödevi", "<img src=x onerror=window.pwn=1> İzmir gezisi", "INTERNET kurulumu"];
 const folder = (n, name, more = {}) => ({ id: id(900 + n), name, color: "#3b76d1", parentId: null, createdAt: 1, ...more });
@@ -238,4 +238,85 @@ scenario("öneriler: gözden geçirilir, işareti kaldırılan kalır, geri alı
   assert.deepEqual((await saved(b)).chats.map((c) => [c.title, c.folderId]).sort(), [["Fizik ödevi", id(901)], ["Matematik türev", id(902)]]);
   await t.click("Geri al");
   await t.until(async () => (await saved(b)).chats.length === 0, "geri alma");
+});
+
+test("sürüm her yerde aynı, izinler genişlemedi", async () => {
+  const read = (file) => readFile(`${EXTENSION}/${file}`, "utf8");
+  const manifest = JSON.parse(await read("manifest.json"));
+  const worker = manifest.background.service_worker;
+  assert.equal(worker, `src/service-worker-${manifest.version}.js`);
+  assert.match(await read(worker), new RegExp(`VERSION = "${manifest.version}"`));
+  assert.match(await read("gizlilik.html"), new RegExp(`Sürüm ${manifest.version} `));
+  assert.deepEqual(manifest.permissions, ["storage", "unlimitedStorage"]);
+  assert.equal(manifest.host_permissions, undefined);
+  assert.deepEqual(manifest.content_scripts.map((s) => s.matches), [["https://chatgpt.com/*", "https://claude.ai/*"]]);
+  for (const file of (await readdir(`${EXTENSION}/src`))) {
+    assert.doesNotMatch(await read(`src/${file}`), /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|eval|innerHTML|outerHTML|insertAdjacentHTML)\b/, file);
+  }
+});
+
+scenario("yedekteki aynı adlı klasör ikinci kez açılmaz", {}, async (b) => {
+  await seed(b, { folders: [folder(1, "Okul"), folder(2, "Fizik", { parentId: id(901) })], chats: [chat(0, "A", { folderId: id(902) })] });
+  await b.worker.evaluate((d) => mutate("put", d), {
+    backup: true,
+    folders: [folder(12, "fizik", { parentId: id(911) }), folder(11, "OKUL"), folder(13, "Gezi")],
+    chats: [chat(1, "B", { folderId: id(912) }), chat(2, "C", { folderId: id(913) })],
+  });
+  const data = await saved(b);
+  assert.deepEqual(data.folders.map((f) => f.name).sort(), ["Fizik", "Gezi", "Okul"]);
+  assert.deepEqual(data.chats.map((c) => c.folderId), [id(902), id(902), id(913)]);
+});
+
+scenario("bozuk kayıt: açıklama çıkar, eski kopyaya dönülür", {}, async (b) => {
+  await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
+  await b.worker.evaluate(() => mutate("createFolder", { name: "Yeni" }));
+  await b.worker.evaluate(async () => { await store.set({ vault: { iv: "AAAAAAAAAAAAAAAA", data: "AAAA" } }); state = null; });
+  const t = await openTab(b);
+  await t.click("Sohbet klasörlerini aç");
+  await t.sees("Kayıtların açılamadı");
+  await t.click("Ayarlar ve veriler");
+  const copy = await t.until(() => t.ask(({ all, label }) => all(".copies button").map(label)[0]), "kopya");
+  await t.click(copy);
+  await t.sees("haline dönüldü");
+  await t.sees("Okul");
+});
+
+scenario("yanlış yedek dosyası anlaşılır hata verir, kayda dokunmaz", {}, async (b) => {
+  await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
+  const before = await saved(b);
+  const t = await openTab(b);
+  await t.click("Sohbet klasörlerini aç");
+  for (const [text, message] of [["bozuk", "geçerli bir JSON değil"], ["{}", "yedeği değil"], ["x".repeat(6e6), "çok büyük"]]) {
+    await t.click("Ayarlar ve veriler");
+    const [chooser] = await Promise.all([t.page.waitForEvent("filechooser"), t.click("Yedek yükle")]);
+    await chooser.setFiles({ name: "y.json", mimeType: "application/json", buffer: Buffer.from(text) });
+    await t.sees(message);
+  }
+  assert.deepEqual(await saved(b), before);
+});
+
+scenario("kopya sınırı: aynı günün fazla kopyaları önceki günleri silmez", {}, async (b) => {
+  await seed(b, { folders: Array.from({ length: 15 }, (_, n) => folder(n, `K${n}`)), chats: [] });
+  const days = await b.worker.evaluate(async () => {
+    const old = await vault.seal({ folders: [], chats: [] });
+    await store.set({ history: [1, 2, 3, 4].map((n) => ({ at: Date.now() - n * 864e5, folders: 1, chats: 0, vault: old })) });
+    for (const f of (await actions.read()).folders.slice(0, 12)) await mutate("deleteFolder", { id: f.id });
+    const list = await getHistory();
+    return [list.length, new Set(list.map((c) => day(c.at))).size, list[0].folders];
+  });
+  assert.deepEqual(days, [10, 5, 4]);
+});
+
+scenario("5.000 klasörsüz sohbette öneriler paneli dondurmaz", {}, async (b) => {
+  const folders = Array.from({ length: 40 }, (_, n) => folder(n, `Konu${String.fromCharCode(97 + (n % 26))}${n} işleri`));
+  await seed(b, { folders, chats: Array.from({ length: 5000 }, (_, n) => chat(n, `Konu${String.fromCharCode(97 + (n % 26))}${n % 40} notu ${n}`, { tags: ["x"] })) });
+  const t = await openTab(b);
+  await t.click("Sohbet klasörlerini aç");
+  await t.sees("Klasörsüz sohbetler");
+  const time = Date.now();
+  await t.click("Klasörsüz sohbetler");
+  await t.sees("klasör önerisi var");
+  await t.click("Birden çok seç");
+  console.log(`# öneri listesi ${Date.now() - time} ms`);
+  assert.ok(Date.now() - time < 2000);
 });

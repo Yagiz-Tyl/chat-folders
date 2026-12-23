@@ -1,6 +1,6 @@
 // Kayıtların tek sahibi. Paneller yalnızca aşağıdaki işlemleri isteyebilir.
 // Dosya adı her sürümde değişmeli: ad aynı kalırsa Chrome eski kodu çalıştırmaya devam edebiliyor.
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 importScripts("sites.js", "model.js", "vault.js");
 
 const { COLORS, clean, lower, chatKey, cleanTags, cleanFolder, cleanChat, fixParents, vault } = SK;
@@ -96,6 +96,23 @@ function merge(target, { folders, chats }) {
   return count;
 }
 
+// Yedekteki bir klasörün adı ve yeri buradaki bir klasörle aynıysa ikincisi açılmaz,
+// sohbetleri var olana eklenir.
+function matchFolders(target, { folders, chats }) {
+  const ids = new Map(); // yedekteki kimlik -> buradaki kimlik
+  const place = (f) => `${f.parentId ?? ""}/${lower(f.name)}`;
+  const known = new Map([...target.folders.values()].map((f) => [place(f), f.id]));
+  const incoming = folders.map(cleanFolder).filter(Boolean);
+  const kept = [];
+  for (const f of [...incoming.filter((x) => !x.parentId), ...incoming.filter((x) => x.parentId)]) {
+    const folder = { ...f, parentId: ids.get(f.parentId) ?? f.parentId };
+    const existing = target.folders.has(f.id) ? f.id : known.get(place(folder)) ?? f.id;
+    ids.set(f.id, existing);
+    if (existing === f.id) kept.push(folder);
+  }
+  return { folders: kept, chats: chats.map((c) => (c && ids.has(c.folderId) ? { ...c, folderId: ids.get(c.folderId) } : c)) };
+}
+
 // Her işlem verinin kopyası üzerinde çalışır; kopya kaydedilince geçerli olur.
 const mutations = {
   saveChat(next, { chat, patch }) {
@@ -161,7 +178,7 @@ const mutations = {
   },
   put(next, data) {
     if (!Array.isArray(data?.folders) || !Array.isArray(data?.chats)) throw new Error("Kayıt biçimi tanınmadı.");
-    return merge(next, data);
+    return merge(next, data.backup === true ? matchFolders(next, data) : data);
   },
 };
 

@@ -1,4 +1,4 @@
-# Sohbet Klasörleri 0.3.0
+# Sohbet Klasörleri 0.4.0
 
 ChatGPT ve Claude sohbetlerini ortak klasör ve etiketlerle düzenleyen Chrome eklentisi.
 
@@ -8,7 +8,7 @@ Bağımsız bir eklentidir; OpenAI ya da Anthropic ile bağlantısı yoktur.
 
 ## Ne yapar
 - Sohbetleri klasör ve alt klasörlere koyar, etiketler, sabitler ve arar. Klasörler iki sitede ortaktır.
-- Birden çok sohbeti tek seferde taşır, başlığa bakarak klasör önerir. Öneri tarayıcıda hesaplanır.
+- Birden çok sohbeti tek seferde taşır, başlığa bakarak klasör önerir; önerileri topluca gözden geçirip yerleştirir. Öneri tarayıcıda hesaplanır.
 - Kayıtların son 10 eski halini tutar; istenince geri döner.
 - Kayıtları yalnızca tarayıcıda, AES-256-GCM ile şifreli saklar. Anahtar aynı tarayıcı profilindedir.
 - Sunucusu ve izleme aracı yoktur. Mesajları, şifreleri, çerezleri ve API anahtarlarını okumaz.
@@ -32,6 +32,11 @@ Kenardaki klasör düğmesi, araç çubuğu simgesi ya da Option+Shift+K (Window
 - `src/vault.js`: şifreleme. `src/service-worker-<sürüm>.js`: kayıtların yönetimi, eski kopyalar, kısayol. Her sürümde dosyanın adı, içindeki `VERSION` ve `manifest.json` birlikte değişir.
 - `src/store.js`, `src/panel.js`, `src/styles.js`: panel.
 - `gizlilik.html`: gizlilik politikası.
+- `tests/`: gerçek Chrome'da, örnek sayfalarda çalışan testler. `paketle.sh`: testler olmadan zip hazırlar.
+
+## Test
+Node 22, Playwright ve Chromium gerekir (`npm install --no-save playwright && npx playwright install chromium`).
+`node --test tests/*.test.mjs` çalıştır. Testler gerçek ChatGPT ve Claude sitelerine bağlanmaz.
 
 ## Geliştiren
 [Yagiz-Tyl](https://github.com/Yagiz-Tyl). Kod yazımında Claude'dan yardım alındı.
