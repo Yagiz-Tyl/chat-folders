@@ -4,7 +4,11 @@
   const COLORS = ["#d1495b", "#d97b29", "#b8960c", "#3f9142", "#1f8a8a", "#3b76d1", "#7d5fd3", "#b0508f"];
   const ID = new RegExp(`^${UUID}$`, "i");
 
-  const lower = (text) => text.toLocaleLowerCase("tr");
+  // Karşılaştırma için: "AI" ile "ai", "İZMİR" ile "izmir" aynı sayılır. Türkçe kural tek
+  // başına yetmez, çünkü İngilizce başlıklardaki büyük I'yı "ı" yapar.
+  const lower = (text) => text.normalize("NFC").toLocaleLowerCase("tr").replaceAll("ı", "i");
+  // Arama için ayrıca işaretleri de atar: "ozvektor" yazınca "Özvektör" bulunur.
+  const plainText = (text) => lower(text).normalize("NFD").replace(/\p{M}/gu, "");
   const chatKey = ({ site, id }) => `${site}:${id}`;
 
   function cleanTags(tags) {
@@ -52,9 +56,9 @@
   // ---- Klasör önerisi ----
   // Başlıktaki kelimeleri, klasör adları ve klasörlerdeki başlıklarla karşılaştırır.
   // Türkçe ekler ("rapor", "raporu") aynı sayılsın diye kelimelerin ilk 5 harfine bakar.
-  const COMMON = new Set(["nasıl", "nedir", "neden", "hangi", "için", "daha", "olan", "olarak", "yeni", "sohbet", "about", "with", "what", "from", "your", "this", "that", "help", "chat"]);
+  const COMMON = new Set(["nasıl", "nedir", "neden", "hangi", "için", "daha", "olan", "olarak", "yeni", "sohbet", "about", "with", "what", "from", "your", "this", "that", "help", "chat"].map(plainText));
   const stems = (text) => new Set(
-    (lower(text).match(/[\p{L}\p{N}]{4,}/gu) || []).filter((word) => !COMMON.has(word)).map((word) => word.slice(0, 5)),
+    (plainText(text).match(/[\p{L}\p{N}]{4,}/gu) || []).filter((word) => !COMMON.has(word)).map((word) => word.slice(0, 5)),
   );
 
   function suggestionIndex(folders, chats) {
@@ -80,5 +84,5 @@
     return best && best[1] >= 2 && best[1] > (second?.[1] ?? 0) ? best[0] : null;
   }
 
-  Object.assign(SK, { COLORS, lower, chatKey, cleanTags, cleanFolder, cleanChat, fixParents, suggestionIndex, suggestFolder });
+  Object.assign(SK, { COLORS, lower, plainText, chatKey, cleanTags, cleanFolder, cleanChat, fixParents, suggestionIndex, suggestFolder });
 })();

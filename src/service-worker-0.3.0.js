@@ -56,10 +56,21 @@ async function persist(next) {
 }
 
 // ---- Eski kopyalar ----
-// Kayıtların önceki halleri de şifreli durur: günün ilk değişikliğinden, yedek
-// yüklemeden ve eski bir kopyaya dönmeden önce birer tane alınır.
+// Kayıtların önceki halleri de şifreli durur: günün ilk değişikliğinden, klasör
+// silmeden, yedek yüklemeden ve eski bir kopyaya dönmeden önce birer tane alınır.
 const getHistory = async () => (await store.get("history")).history || [];
 const day = (time) => new Date(time).toDateString();
+
+// Yer kalmayınca önce aynı güne ait fazla kopyalar gider; böylece bir günde yapılan
+// çok sayıda silme, önceki günlerin kopyalarını yok etmez.
+function trimHistory(history) {
+  const list = [...history];
+  while (list.length > HISTORY_LIMIT) {
+    const extra = list.findLastIndex((copy, i) => i > 0 && day(copy.at) === day(list[i - 1].at));
+    list.splice(extra > 0 ? extra : -1, 1);
+  }
+  return list;
+}
 
 async function keepCopy(current, always) {
   if (!current.folders.size && !current.chats.size) return null;
@@ -67,7 +78,7 @@ async function keepCopy(current, always) {
   if (!always && history.length && day(history[0].at) === day(Date.now())) return null;
   const at = Math.max(Date.now(), (history[0]?.at ?? 0) + 1);
   const copy = { at, folders: current.folders.size, chats: current.chats.size, vault: await vault.seal(plain(current)) };
-  await store.set({ history: [copy, ...history].slice(0, HISTORY_LIMIT) });
+  await store.set({ history: trimHistory([copy, ...history]) });
   return at;
 }
 
@@ -218,7 +229,7 @@ async function mutate(op, args) {
   const next = { folders: new Map(now.folders), chats: new Map(now.chats) };
   const result = mutations[op](next, args);
   if (result?.unchanged) return null;
-  await keepCopy(now, op === "put" && args.backup === true);
+  await keepCopy(now, op === "deleteFolder" || (op === "put" && args.backup === true));
   await persist(next);
   state = next;
   notify();

@@ -1,5 +1,5 @@
 (async () => {
-  const { SITES, COLORS, folders, chats, chatKey, lower, clean, parseChatUrl, call } = SK;
+  const { SITES, COLORS, folders, chats, chatKey, lower, plainText, clean, parseChatUrl, call } = SK;
   const site = SK.siteForHost(location.host);
   if (!site || window.top !== window) return;
 
@@ -110,6 +110,7 @@
       if (sheet) closeSheet();
       else if (selecting) stopSelecting();
       else if (adding) { adding = false; render(); focus("new-folder-button"); }
+      else if (query || activeTags.size) clearSearch();
       else setOpen(false);
     } else if (event.key === "Tab" && sheet) {
       // Alt pencere açıkken odak onun içinde dolaşır.
@@ -405,10 +406,10 @@
   }
 
   function matches(chat) {
-    const tags = (chat.tags ?? []).map(lower);
-    if (![...activeTags].every((tag) => tags.includes(tag))) return false;
+    const tags = chat.tags ?? [];
+    if (activeTags.size && ![...activeTags].every((tag) => tags.some((t) => lower(t) === tag))) return false;
     const folder = folders.has(chat.folderId) ? pathName(folders.get(chat.folderId)) : "";
-    return !query || lower(`${chat.title} ${tags.join(" ")} ${folder}`).includes(lower(query));
+    return !query || plainText(`${chat.title} ${tags.join(" ")} ${folder}`).includes(plainText(query));
   }
 
   function chatRow(chat, { showFolder } = {}) {
@@ -629,7 +630,7 @@
           h("p", null, `${problem} Kayıtların silinmedi. Chrome'u yeniden başlatmayı dene. Düzelmezse verileri silip yedeğini yükleyebilirsin.`),
           button("Yeniden dene", sync), button("Ayarlar ve veriler", openMenu));
       } else intro.replaceChildren();
-      nowSlot.replaceChildren(nowBox());
+      nowSlot.replaceChildren(selecting ? "" : nowBox());
       renderSearch();
       renderList();
       panel.classList.toggle("selecting", selecting);
@@ -677,6 +678,13 @@
     render();
   }
 
+  function clearSearch() {
+    search.value = query = "";
+    activeTags.clear();
+    render();
+    focus("search");
+  }
+
   function onSearch() {
     query = search.value.trim();
     renderList();
@@ -688,16 +696,24 @@
     const values = new Map(inputs().map((el) => [el.dataset.focus, el.value]));
     const active = shadow.activeElement?.dataset?.focus;
     const caret = shadow.activeElement?.selectionStart;
+    const rowKeys = () => [...listSlot.querySelectorAll('[data-focus^="row:"]')].map((el) => el.dataset.focus);
+    const place = rowKeys().indexOf(active);
     draw();
     for (const el of inputs()) if (values.has(el.dataset.focus)) el.value = values.get(el.dataset.focus);
-    if (active) focus(active, caret);
+    if (!active || focus(active, caret, true) || place < 0) return;
+    // Odaktaki satır listeden çıktıysa (ör. klasöre kondu) sıradaki satıra geç.
+    const left = rowKeys();
+    focus(left[Math.min(place, left.length - 1)] ?? `view:${view}`, undefined, true);
   }
 
-  function focus(key, caret) {
+  // Öğe bulunamazsa false döner. still: sayfayı öğeye kaydırmaz.
+  function focus(key, caret, still = false) {
     const el = [...shadow.querySelectorAll("[data-focus]")].find((e) => e.dataset.focus === key);
-    if (!el || el === shadow.activeElement) return;
-    el.focus();
+    if (!el) return false;
+    if (el === shadow.activeElement) return true;
+    el.focus({ preventScroll: still });
     if (typeof caret === "number" && el.matches("input:not([type=checkbox])")) el.setSelectionRange(caret, caret);
+    return true;
   }
 
   function toast(message, action, onAction, box = toastBox) {
@@ -789,7 +805,7 @@
 
   function onDrag(event) {
     const section = shadow.elementFromPoint(event.clientX, event.clientY)?.closest("section[data-folder]");
-    for (const el of shadow.querySelectorAll(".group.over")) if (el !== section) el.classList.remove("over");
+    for (const el of shadow.querySelectorAll(".group.over")) if (el !== section || event.type === "dragleave") el.classList.remove("over");
     if (!section || event.type === "dragleave" || !event.dataTransfer.types.includes("text/uri-list")) return;
     event.preventDefault();
     section.classList.toggle("over", event.type === "dragover");
