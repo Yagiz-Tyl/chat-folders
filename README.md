@@ -20,3 +20,5 @@ Your folders stay in your browser, encrypted. There is no server and no tracking
 Not open source. You can read the code, but any other use needs written permission. See the [license](LICENSE), or [open an issue](https://github.com/Yagiz-Tyl/sohbet-klasorleri/issues) to ask.
 
 An independent project, not made or endorsed by OpenAI or Anthropic. Made by [Yagiz-Tyl](https://github.com/Yagiz-Tyl), with coding help from Claude. [Technical notes](docs/technical-notes.md)
+
+Contact: yagizztuylu@gmail.com
