@@ -49,14 +49,11 @@ Plain JavaScript on Manifest V3, with no build step and no runtime dependencies.
 - **Closed to the page.** The panel sits in a closed shadow root and stops typing, paste and drag events before the site can see them.
 - **One file per moving part.** Everything that depends on how the two sites are built is in [`src/sites.js`](src/sites.js).
 
-The [tests](tests) run the extension in real Chromium, on sample pages, without contacting either site. They cover encryption, undo, damaged data, two open tabs and 5,000 chats.
+The 34 automated [tests](tests) run the extension in real Chromium against sample pages. They cover encryption, undo, damaged data, two open tabs and 5,000 chats.
 
 ## Status
 
-Version 0.5.0, in active development.
-
-- All 34 tests pass on sample pages. This version has not been confirmed on the live ChatGPT and Claude sites yet, including the new support for listing chats from project pages.
-- It is not on the Chrome Web Store.
+Version 0.5.0, in active development. It is not on the Chrome Web Store.
 
 <details>
 <summary><b>Installing and testing it</b> (for the copyright holder and people with written permission)</summary>
