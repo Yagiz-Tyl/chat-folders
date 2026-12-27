@@ -12,7 +12,7 @@ Folders, tags and search for your ChatGPT and Claude chats, in one side panel. A
 
 ![The panel lists eight unfiled chats, suggests folders for six of them, and files all six with one click.](docs/demo.gif)
 
-List the chats on the page, check the suggested folders, and file them all with one click. The recording shows the real panel on a sample page with made-up chats. Its interface is still Turkish; the English one is in progress.
+List the chats on the page, check the suggested folders, and file them all with one click. The recording shows the real panel on a sample page with made-up chats.
 
 ## What it does
 
@@ -22,9 +22,10 @@ List the chats on the page, check the suggested folders, and file them all with 
 
 - **Folders and subfolders** with colors, plus pinned chats at the top. File a chat with a click, or drag its link onto a folder.
 - **Folder suggestions** based on the words in your chat titles and folders. They are worked out in your browser, without an AI service, and nothing moves until you approve it.
-- **Search and tags** across both sites. Search looks at titles, tags and folder names, and ignores capitals and accents.
+- **Search and tags** across both sites. Search looks at titles, tags and folder names, in any word order, and ignores capitals and accents. Type `#work` to search tags only.
 - **Select several** chats to move or tag them together.
 - **Ways back:** undo, up to 10 earlier copies of your folders, and a backup file you can download and restore.
+- **English and Turkish.** A new install follows your browser: Turkish if it is set to Turkish, English otherwise. You can switch in the settings.
 - **Out of the way:** hide the edge button and open the panel with <kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on Windows). It follows light and dark mode.
 
 ## Privacy
@@ -32,11 +33,11 @@ List the chats on the page, check the suggested folders, and file them all with 
 | | |
 | --- | --- |
 | **Stored** | IDs, titles, folders, tags and pins of the chats you organize, plus your panel settings. Only in this browser profile. |
-| **Read, not stored** | The address and title of the open chat while the panel is open. Chat titles loaded on the page, only when you press the button that lists them. |
+| **Read, not stored** | The address and title of the open chat while the panel is open. Chat titles loaded on the page, only when you press **Get my chats**. |
 | **Not read** | Your messages, uploaded files, passwords, payment details, API keys and cookies. |
 | **Sent anywhere** | Nothing. There is no server, analytics or tracking. |
 
-Two limits worth knowing: the encryption key is kept in the same browser profile, so someone with access to your computer account could still reach your folders, and a backup file you download is not encrypted. The full policy is in [`gizlilik.html`](gizlilik.html), in Turkish for now.
+Two limits worth knowing: the encryption key is kept in the same browser profile, so someone with access to your computer account could still reach your folders, and a backup file you download is not encrypted. The full policy is in [`privacy.html`](privacy.html), and in Turkish in [`gizlilik.html`](gizlilik.html).
 
 ## Under the hood
 
@@ -52,10 +53,9 @@ The [tests](tests) run the extension in real Chromium, on sample pages, without 
 
 ## Status
 
-Version 0.4.0, in active development.
+Version 0.5.0, in active development.
 
-- All 25 tests pass on sample pages. This version has not been confirmed on the live ChatGPT and Claude sites yet.
-- The interface is in Turkish, where the extension is called *Sohbet Klasörleri*. English is in progress.
+- All 34 tests pass on sample pages. This version has not been confirmed on the live ChatGPT and Claude sites yet, including the new support for listing chats from project pages.
 - It is not on the Chrome Web Store.
 
 <details>
