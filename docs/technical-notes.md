@@ -12,8 +12,6 @@ The 34 automated [tests](../tests) run the extension in real Chromium against sa
 
 ## Installing
 
-For the copyright holder and people with written permission.
-
 1. Put this folder somewhere permanent. If it moves, Chrome treats it as a new extension and your folders no longer show, so download a backup first.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the folder.
 3. Refresh any open ChatGPT and Claude tabs.
