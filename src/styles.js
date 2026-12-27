@@ -22,7 +22,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 svg.folder { stroke: none; fill: currentColor; }
 .soft { color: var(--soft); }
 
-/* Kenar düğmesi */
+/* Edge button */
 .edge { position: fixed; right: 0; top: 42%; z-index: 2147483000; }
 .edge-open {
   width: 40px; height: 44px; display: grid; place-items: center; color: var(--main);
@@ -61,7 +61,7 @@ header h1 { font-size: 16px; font-weight: 650; flex: 1; }
 .field::placeholder { color: var(--soft); opacity: 1; }
 .form { display: flex; gap: 8px; }
 
-/* Açık sohbet */
+/* Open chat */
 .now { background: var(--main-soft); border-radius: 10px; padding: 12px; margin-bottom: 14px; display: grid; gap: 8px; }
 .now .title { font-weight: 600; overflow-wrap: anywhere; }
 .now .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -108,11 +108,11 @@ button.chip:hover { background: var(--raised); }
 .search { display: grid; gap: 8px; }
 .add { margin-top: 10px; }
 
-/* Toplu seçim */
+/* Selecting several */
 .bar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
 .bar span { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Alt pencere */
+/* Sheet */
 .shade { position: absolute; inset: 0; background: rgb(10 20 20 / .45); }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; overflow-y: auto; background: var(--bg);

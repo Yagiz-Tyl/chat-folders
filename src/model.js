@@ -1,13 +1,14 @@
-// Klasör ve sohbet kayıtlarının biçimi. Hem panel hem arka plan kullanır.
+// The shape of folder and chat records. Used by both the panel and the background.
 (() => {
   const { SITES, UUID, clean } = SK;
   const COLORS = ["#d1495b", "#d97b29", "#b8960c", "#3f9142", "#1f8a8a", "#3b76d1", "#7d5fd3", "#b0508f"];
   const ID = new RegExp(`^${UUID}$`, "i");
 
-  // Karşılaştırma için: "AI" ile "ai", "İZMİR" ile "izmir" aynı sayılır. Türkçe kural tek
-  // başına yetmez, çünkü İngilizce başlıklardaki büyük I'yı "ı" yapar.
+  // For comparing: "AI" equals "ai", and "İZMİR" equals "izmir". The Turkish rule alone is
+  // not enough, because it turns the capital I of English titles into "ı". This must not
+  // depend on the panel's language: stored tags and folders are matched with it.
   const lower = (text) => text.normalize("NFC").toLocaleLowerCase("tr").replaceAll("ı", "i");
-  // Arama için ayrıca işaretleri de atar: "ozvektor" yazınca "Özvektör" bulunur.
+  // For searching, also drops accents: "ozvektor" finds "Özvektör".
   const plainText = (text) => lower(text).normalize("NFD").replace(/\p{M}/gu, "");
   const chatKey = ({ site, id }) => `${site}:${id}`;
 
@@ -20,7 +21,7 @@
     return [...seen.values()];
   }
 
-  // Geçersiz kayıtta null döner.
+  // Returns null for an invalid record.
   function cleanFolder(f) {
     const name = clean(String(f?.name ?? "")).slice(0, 80);
     if (!ID.test(f?.id) || !name) return null;
@@ -29,8 +30,8 @@
     return { id: f.id, name, color, parentId, createdAt: Number(f.createdAt) || Date.now() };
   }
 
-  // Klasörler en çok iki kat olur: üst klasör ve alt klasör. Üstü olmayan, kendisi
-  // alt klasör olan ya da döngü kuran bağlar koparılır; klasör en üste çıkar.
+  // Folders go at most two levels deep. A link to a missing folder, to a subfolder or
+  // back to itself is cut, and the folder moves to the top.
   function fixParents(folders) {
     for (const [id, f] of folders) {
       if (!f.parentId) continue;
@@ -39,7 +40,7 @@
     }
   }
 
-  // Klasörü ve etiketi olmayan, sabitlenmemiş sohbet saklanmaz; onun için de null döner.
+  // A chat with no folder, tag or pin is not stored, so that returns null too.
   function cleanChat(c, hasFolder) {
     if (typeof c?.site !== "string" || !Object.hasOwn(SITES, c.site) || !ID.test(c.id)) return null;
     const chat = {
@@ -53,30 +54,36 @@
     return chat.folderId || chat.tags.length || chat.pinned ? chat : null;
   }
 
-  // ---- Klasör önerisi ----
-  // Başlıktaki kelimeleri, klasör adları ve klasörlerdeki başlıklarla karşılaştırır.
-  // Türkçe ekler ("rapor", "raporu") aynı sayılsın diye kelimelerin ilk 5 harfine bakar.
-  const COMMON = new Set(["nasıl", "nedir", "neden", "hangi", "için", "daha", "olan", "olarak", "yeni", "sohbet", "about", "with", "what", "from", "your", "this", "that", "help", "chat"].map(plainText));
-  const stems = (text) => new Set(
-    (plainText(text).match(/[\p{L}\p{N}]{4,}/gu) || []).filter((word) => !COMMON.has(word)).map((word) => word.slice(0, 5)),
+  // ---- Folder suggestions ----
+  // Compares the words of a title with folder names and with the titles already in folders.
+  // Only the first 5 letters count, so "recipe" and "recipes" or "rapor" and "raporu" match.
+  // Three-letter words ("SQL", "tax") count only when they are in a folder's name.
+  const COMMON = new Set([
+    "nasıl nedir neden hangi için daha olan olarak yeni sohbet bir ile ama çok var yok iki kaç",
+    "about with what from your this that help chat when where which have make using into does need want best between",
+    "the and for how are can you why who not new get use has was vs any all its out one two",
+  ].join(" ").split(" ").map(plainText));
+  const stems = (text, shortest = 4) => new Set(
+    (plainText(text).match(/[\p{L}\p{N}]+/gu) || [])
+      .filter((word) => word.length >= shortest && !COMMON.has(word)).map((word) => word.slice(0, 5)),
   );
 
   function suggestionIndex(folders, chats) {
-    const index = new Map(); // kök -> Map(klasör -> puan)
+    const index = new Map(); // stem -> Map(folder -> points)
     const add = (stem, id, points, max) => {
       if (!index.has(stem)) index.set(stem, new Map());
       const scores = index.get(stem);
       scores.set(id, Math.min((scores.get(id) || 0) + points, max));
     };
     for (const chat of chats) if (chat.folderId) for (const stem of stems(chat.title)) add(stem, chat.folderId, 1, 3);
-    for (const folder of folders) for (const stem of stems(folder.name)) add(stem, folder.id, 3, 6);
+    for (const folder of folders) for (const stem of stems(folder.name, 3)) add(stem, folder.id, 3, 6);
     return index;
   }
 
-  // Yeterince güçlü ve tek bir aday yoksa null döner.
+  // Returns null unless there is one candidate that is strong enough.
   function suggestFolder(index, title) {
     const totals = new Map();
-    for (const stem of stems(title)) {
+    for (const stem of stems(title, 3)) {
       const scores = index.get(stem);
       if (scores) for (const [id, points] of scores) totals.set(id, (totals.get(id) || 0) + points / scores.size);
     }

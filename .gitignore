@@ -4,5 +4,6 @@
 *.crx
 *.zip
 sohbet-klasorleri-*.json
+chat-folders-*.json
 node_modules/
 package-lock.json

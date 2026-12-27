@@ -1,12 +1,12 @@
-// Panelin arka planla konuşması. Kayıtların kendisi service-worker-<sürüm>.js içinde yönetilir.
+// How the panel talks to the background. The data itself is managed in service-worker-<version>.js.
 (() => {
   const folders = new Map();
   const chats = new Map();
 
   async function call(op, args) {
     const answer = await chrome.runtime.sendMessage({ op, args });
-    if (!answer) throw new Error("Eklenti yarım güncellendi. chrome://extensions sayfasında yeniden yükle.");
-    if (answer.error) throw new Error(answer.error);
+    if (!answer) throw new Error(SK.t("error.halfUpdated"));
+    if (answer.error) throw new Error(SK.errorText(answer.error));
     return answer.value;
   }
 
@@ -23,10 +23,10 @@
     try {
       data = JSON.parse(text);
     } catch {
-      throw new Error("Dosya okunamadı: geçerli bir JSON değil.");
+      throw new Error(SK.t("error.notJson"));
     }
     if (data?.format !== "sohbet-klasorleri" || !Array.isArray(data.folders) || !Array.isArray(data.chats)) {
-      throw new Error("Bu dosya bir Sohbet Klasörleri yedeği değil.");
+      throw new Error(SK.t("error.notBackup"));
     }
     return { folders: data.folders, chats: data.chats };
   }

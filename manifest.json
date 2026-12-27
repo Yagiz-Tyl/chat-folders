@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Sohbet Klasörleri",
-  "version": "0.4.0",
-  "description": "ChatGPT ve Claude sohbetlerini klasör ve etiketlerle düzenler. Bağımsız bir eklentidir. Kayıtlar yalnızca bu tarayıcıda, şifreli saklanır.",
+  "name": "__MSG_name__",
+  "version": "0.5.0",
+  "default_locale": "en",
+  "description": "__MSG_description__",
   "minimum_chrome_version": "117",
   "permissions": [
     "storage",
@@ -14,10 +15,10 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "Sohbet Klasörleri"
+    "default_title": "__MSG_name__"
   },
   "background": {
-    "service_worker": "src/service-worker-0.4.0.js"
+    "service_worker": "src/service-worker-0.5.0.js"
   },
   "content_scripts": [
     {
@@ -26,6 +27,7 @@
         "https://claude.ai/*"
       ],
       "js": [
+        "src/i18n.js",
         "src/sites.js",
         "src/model.js",
         "src/store.js",

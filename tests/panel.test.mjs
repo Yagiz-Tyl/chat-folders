@@ -1,33 +1,34 @@
-// Çalıştırma: node --test tests/*.test.mjs   (Playwright ve Chromium gerekir, bkz. README)
+// Run: node --test tests/*.test.mjs   (needs Playwright and Chromium, see README)
+// Scenarios use the Turkish panel unless they say lang: "en", so both languages are exercised.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { launch, openTab, seed, saved, id, EXTENSION } from "./tarayici.mjs";
+import { launch, openTab, seed, saved, id, EXTENSION } from "./browser.mjs";
 
 const TITLES = ["Introduction to AI", "Özvektör nedir", "Fizik ödevi", "<img src=x onerror=window.pwn=1> İzmir gezisi", "INTERNET kurulumu"];
 const folder = (n, name, more = {}) => ({ id: id(900 + n), name, color: "#3b76d1", parentId: null, createdAt: 1, ...more });
 const chat = (n, title, more = {}) => ({ site: "claude", id: id(n), title, folderId: null, tags: [], pinned: false, ...more });
 
-// Her test kendi temiz tarayıcı profilinde çalışır.
+// Every test runs in its own clean browser profile.
 const scenario = (name, options, run) => test(name, { timeout: 60000 }, async () => {
-  const browser = await launch({ titles: TITLES, ...options });
+  const browser = await launch({ titles: TITLES, lang: "tr", ...options });
   try {
     await run(browser);
-    assert.deepEqual(browser.outside, [], "dışarı istek gitti");
+    assert.deepEqual(browser.outside, [], "a request went outside");
   } finally {
     await browser.close();
   }
 });
 
-scenario("ilk kullanım: onay, klasör, getirme, yerleştirme, geri alma, şifreli kayıt", {}, async (b) => {
+scenario("first use: accept, folder, get chats, file, undo, encrypted data", {}, async (b) => {
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
   await t.sees("Hangi bilgilerin saklanıyor?");
-  assert.match(await b.worker.evaluate(() => mutate("createFolder", { name: "x" }).catch((e) => e.message)), /onayla/);
+  assert.match(await b.worker.evaluate(() => mutate("createFolder", { name: "x" }).catch((e) => e.message)), /error\.consent/);
   await t.click("Kabul et ve başla");
   await t.click("Okul");
   await t.click("Klasörsüz sohbetler");
-  assert.deepEqual(await t.rows(), [], "liste düğmesiz okundu");
+  assert.deepEqual(await t.rows(), [], "the list was read without the button");
   await t.click("Sohbetlerimi getir");
   assert.equal((await t.rows()).length, TITLES.length);
   await t.click("Klasöre koy: Özvektör nedir");
@@ -36,13 +37,13 @@ scenario("ilk kullanım: onay, klasör, getirme, yerleştirme, geri alma, şifre
   assert.equal((await saved(b)).chats.length, 1);
   assert.doesNotMatch(await b.worker.evaluate(async () => JSON.stringify(await store.get(null))), /Okul|zvekt/);
   await t.click("Geri al");
-  await t.until(async () => (await saved(b)).chats.length === 0, "geri alma");
+  await t.until(async () => (await saved(b)).chats.length === 0, "undo");
   assert.equal(await t.page.evaluate(() => window.pwn), undefined);
   assert.equal(await t.page.evaluate(() => document.querySelector("#sohbet-klasorleri").shadowRoot), null);
   assert.deepEqual(t.errors, []);
 });
 
-scenario("arama: büyük I ve Türkçe harfler", {}, async (b) => {
+scenario("search: capital I and Turkish letters", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: TITLES.map((title, n) => chat(n, title, { folderId: id(901) })) });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
@@ -55,12 +56,12 @@ scenario("arama: büyük I ve Türkçe harfler", {}, async (b) => {
   assert.deepEqual(await t.leaks(), []);
 });
 
-scenario("etiketler: AI ve ai aynı etikettir", {}, async (b) => {
+scenario("tags: AI and ai are the same tag", {}, async (b) => {
   await seed(b, { folders: [], chats: [chat(0, "A", { tags: ["AI", "ai", "Acil", "ACİL"] })] });
   assert.deepEqual((await saved(b)).chats[0].tags, ["AI", "Acil"]);
 });
 
-scenario("Escape önce aramayı temizler, sonra paneli kapatır", {}, async (b) => {
+scenario("Escape clears the search first, then closes the panel", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
@@ -70,10 +71,10 @@ scenario("Escape önce aramayı temizler, sonra paneli kapatır", {}, async (b) 
   await t.sees("Klasörler");
   assert.doesNotMatch(await t.text(), /Eşleşen sohbet yok/);
   await t.page.keyboard.press("Escape");
-  await t.until(async () => !(await t.text()).includes("Klasörler"), "panel kapandı");
+  await t.until(async () => !(await t.text()).includes("Klasörler"), "panel closed");
 });
 
-scenario("klavye: yerleştirdikten sonra odak panelde kalır", {}, async (b) => {
+scenario("keyboard: focus stays in the panel after filing a chat", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [] });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
@@ -85,7 +86,7 @@ scenario("klavye: yerleştirdikten sonra odak panelde kalır", {}, async (b) => 
   assert.match(String(await t.focused()), /Klasöre koy: Fizik ödevi/);
 });
 
-scenario("sürükleme iptal edilince klasör vurgulu kalmaz, bırakınca yerleşir", {}, async (b) => {
+scenario("dragging: a cancelled drag leaves no highlight, a drop files the chat", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [] });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
@@ -111,7 +112,7 @@ scenario("sürükleme iptal edilince klasör vurgulu kalmaz, bırakınca yerleş
   assert.equal((await saved(b)).chats[0].title, "Fizik ödevi");
 });
 
-scenario("silinen klasör geri al süresi geçse de eski kopyadan dönebilir", {}, async (b) => {
+scenario("a deleted folder can come back from an earlier copy after undo is gone", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
   await b.worker.evaluate(() => mutate("createFolder", { name: "Bugün açılan" }));
   await b.worker.evaluate(() => mutate("createFolder", { name: "Bir daha" }));
@@ -121,7 +122,7 @@ scenario("silinen klasör geri al süresi geçse de eski kopyadan dönebilir", {
   assert.equal(newest.folders, count);
 });
 
-scenario("yedek: indirilen dosya temiz profile yüklenir", {}, async (b) => {
+scenario("backup: a downloaded file loads into a clean profile", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul"), folder(2, "Matematik", { parentId: id(901) })], chats: [chat(0, "Fizik", { folderId: id(902), tags: ["acil"], pinned: true })] });
   const before = await saved(b);
   const t = await openTab(b);
@@ -133,7 +134,7 @@ scenario("yedek: indirilen dosya temiz profile yüklenir", {}, async (b) => {
   assert.deepEqual(await saved(b), before);
 });
 
-scenario("klasör silme: onay, alt klasör üste çıkar, geri alınır", {}, async (b) => {
+scenario("deleting a folder: confirm, subfolder moves up, undo", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul"), folder(2, "Matematik", { parentId: id(901) })], chats: [chat(0, "Fizik", { folderId: id(901) }), chat(1, "Vektör", { folderId: id(902) })] });
   const before = await saved(b);
   const t = await openTab(b);
@@ -144,12 +145,12 @@ scenario("klasör silme: onay, alt klasör üste çıkar, geri alınır", {}, as
   await t.sees("klasörü silindi");
   assert.deepEqual((await saved(b)).folders.map((f) => [f.name, f.parentId]), [["Matematik", null]]);
   await t.click("Geri al");
-  await t.until(async () => (await saved(b)).folders.length === 2, "geri alma");
+  await t.until(async () => (await saved(b)).folders.length === 2, "undo");
   const sort = (d) => JSON.stringify([d.folders, d.chats].map((l) => l.map((x) => JSON.stringify(x)).sort()));
   assert.equal(sort(await saved(b)), sort(before));
 });
 
-scenario("toplu seçim taşınır ve geri alınır; ChatGPT sayfası", {}, async (b) => {
+scenario("several chats are moved and undone; ChatGPT page", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [] });
   const t = await openTab(b, `https://chatgpt.com/c/${id(2)}`);
   await t.click("Sohbet klasörlerini aç");
@@ -163,10 +164,10 @@ scenario("toplu seçim taşınır ve geri alınır; ChatGPT sayfası", {}, async
   await t.sees("5 sohbet Okul klasörüne kondu");
   assert.equal((await saved(b)).chats.every((c) => c.site === "chatgpt" && c.folderId === id(901)), true);
   await t.click("Geri al");
-  await t.until(async () => (await saved(b)).chats.length === 0, "geri alma");
+  await t.until(async () => (await saved(b)).chats.length === 0, "undo");
 });
 
-scenario("iki sekme: birindeki değişiklik diğerinde görünür, yarım yazı silinmez", {}, async (b) => {
+scenario("two tabs: a change in one shows in the other, half-typed text stays", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [] });
   const one = await openTab(b);
   await one.click("Sohbet klasörlerini aç");
@@ -178,7 +179,7 @@ scenario("iki sekme: birindeki değişiklik diğerinde görünür, yarım yazı 
   assert.equal(await one.ask(({ all }) => all(".add input")[0].value), "Yarım kaldı");
 });
 
-scenario("site içi geçişte eski sohbetin adı yenisine yazılmaz", {}, async (b) => {
+scenario("moving within the site never gives the old chat's name to the new one", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [chat(1, "Özvektör nedir", { folderId: id(901) })] });
   const t = await openTab(b, `https://claude.ai/chat/${id(2)}`);
   await t.click("Sohbet klasörlerini aç");
@@ -187,7 +188,7 @@ scenario("site içi geçişte eski sohbetin adı yenisine yazılmaz", {}, async 
   assert.equal((await saved(b)).chats[0].title, "Özvektör nedir");
 });
 
-scenario("0.1.1 kayıtları şifreli yapıya taşınır", {}, async (b) => {
+scenario("0.1.1 data moves to the encrypted form", {}, async (b) => {
   await b.worker.evaluate(async ([f, c]) => {
     await store.set({ "ui:open": false, [`folder:${f}`]: { id: f, name: "Eski", color: "#3b76d1", createdAt: 1 }, [`chat:claude:${c}`]: { site: "claude", id: c, title: "Eski sohbet", folderId: f, tags: ["x"] } });
     await actions.accept();
@@ -199,7 +200,7 @@ scenario("0.1.1 kayıtları şifreli yapıya taşınır", {}, async (b) => {
   assert.equal(keys.some((k) => /^(folder|chat):/.test(k)), false);
 });
 
-scenario("küçük ekranda panel taşmaz", { width: 340, height: 560 }, async (b) => {
+scenario("the panel fits a small screen", { width: 340, height: 560 }, async (b) => {
   await seed(b, { folders: [folder(1, "Çok uzun bir klasör adı olduğunda bile panel yana taşmamalı")], chats: [chat(0, "x".repeat(250), { folderId: id(901), tags: ["y".repeat(40), "ikinci"] })] });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
@@ -209,7 +210,7 @@ scenario("küçük ekranda panel taşmaz", { width: 340, height: 560 }, async (b
   assert.deepEqual(await t.ask(({ all }) => all(".sheet").map((e) => e.scrollWidth - e.clientWidth)), [0]);
 });
 
-scenario("5.000 sohbet: açılış ve arama hızlı", {}, async (b) => {
+scenario("5,000 chats: opening and searching are fast", {}, async (b) => {
   const folders = Array.from({ length: 40 }, (_, n) => folder(n, `Klasör ${n}`));
   await seed(b, { folders, chats: Array.from({ length: 5000 }, (_, n) => chat(n, `Sohbet konusu ${n}`, { folderId: folders[n % 40].id })) });
   const t = await openTab(b);
@@ -219,34 +220,35 @@ scenario("5.000 sohbet: açılış ve arama hızlı", {}, async (b) => {
   const open = Date.now() - time;
   time = Date.now();
   await t.fill("Sohbet ya da etiket ara", "4999", false);
-  await t.until(async () => (await t.rows()).length === 1, "arama");
-  console.log(`# açılış ${open} ms, arama ${Date.now() - time} ms`);
+  await t.until(async () => (await t.rows()).length === 1, "search");
+  console.log(`# open ${open} ms, search ${Date.now() - time} ms`);
   assert.ok(open < 3000);
 });
 
-scenario("öneriler: gözden geçirilir, işareti kaldırılan kalır, geri alınır", { titles: ["Fizik ödevi", "Fizik sınavı", "Akşam yemeği", "Matematik türev"] }, async (b) => {
+scenario("suggestions: reviewed, unchecked ones stay, undo", { titles: ["Fizik ödevi", "Fizik sınavı", "Akşam yemeği", "Matematik türev"] }, async (b) => {
   await seed(b, { folders: [folder(1, "Fizik"), folder(2, "Matematik")], chats: [] });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
   await t.click("Klasörsüz sohbetler");
   await t.click("Sohbetlerimi getir");
   await t.click("3 sohbet için klasör önerisi var");
-  assert.equal((await saved(b)).chats.length, 0, "onaysız taşındı");
+  assert.equal((await saved(b)).chats.length, 0, "moved without confirmation");
   await t.click("Fizik sınavı");
   await t.click("2 sohbeti yerleştir");
   await t.sees("2 sohbet önerilen klasörlere kondu");
   assert.deepEqual((await saved(b)).chats.map((c) => [c.title, c.folderId]).sort(), [["Fizik ödevi", id(901)], ["Matematik türev", id(902)]]);
   await t.click("Geri al");
-  await t.until(async () => (await saved(b)).chats.length === 0, "geri alma");
+  await t.until(async () => (await saved(b)).chats.length === 0, "undo");
 });
 
-test("sürüm her yerde aynı, izinler genişlemedi", async () => {
+test("same version everywhere, no wider permissions", async () => {
   const read = (file) => readFile(`${EXTENSION}/${file}`, "utf8");
   const manifest = JSON.parse(await read("manifest.json"));
   const worker = manifest.background.service_worker;
   assert.equal(worker, `src/service-worker-${manifest.version}.js`);
   assert.match(await read(worker), new RegExp(`VERSION = "${manifest.version}"`));
   assert.match(await read("gizlilik.html"), new RegExp(`Sürüm ${manifest.version} `));
+  assert.match(await read("privacy.html"), new RegExp(`version ${manifest.version},`));
   assert.deepEqual(manifest.permissions, ["storage", "unlimitedStorage"]);
   assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.content_scripts.map((s) => s.matches), [["https://chatgpt.com/*", "https://claude.ai/*"]]);
@@ -255,7 +257,7 @@ test("sürüm her yerde aynı, izinler genişlemedi", async () => {
   }
 });
 
-scenario("yedekteki aynı adlı klasör ikinci kez açılmaz", {}, async (b) => {
+scenario("a folder of the same name in a backup is not created twice", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul"), folder(2, "Fizik", { parentId: id(901) })], chats: [chat(0, "A", { folderId: id(902) })] });
   await b.worker.evaluate((d) => mutate("put", d), {
     backup: true,
@@ -267,7 +269,7 @@ scenario("yedekteki aynı adlı klasör ikinci kez açılmaz", {}, async (b) => 
   assert.deepEqual(data.chats.map((c) => c.folderId), [id(902), id(902), id(913)]);
 });
 
-scenario("bozuk kayıt: açıklama çıkar, eski kopyaya dönülür", {}, async (b) => {
+scenario("damaged data: explained, earlier copy brings it back", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
   await b.worker.evaluate(() => mutate("createFolder", { name: "Yeni" }));
   await b.worker.evaluate(async () => { await store.set({ vault: { iv: "AAAAAAAAAAAAAAAA", data: "AAAA" } }); state = null; });
@@ -275,13 +277,13 @@ scenario("bozuk kayıt: açıklama çıkar, eski kopyaya dönülür", {}, async 
   await t.click("Sohbet klasörlerini aç");
   await t.sees("Kayıtların açılamadı");
   await t.click("Ayarlar ve veriler");
-  const copy = await t.until(() => t.ask(({ all, label }) => all(".copies button").map(label)[0]), "kopya");
+  const copy = await t.until(() => t.ask(({ all, label }) => all(".copies button").map(label)[0]), "copy");
   await t.click(copy);
   await t.sees("haline dönüldü");
   await t.sees("Okul");
 });
 
-scenario("yanlış yedek dosyası anlaşılır hata verir, kayda dokunmaz", {}, async (b) => {
+scenario("a wrong backup file gives a clear error and changes nothing", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
   const before = await saved(b);
   const t = await openTab(b);
@@ -295,7 +297,7 @@ scenario("yanlış yedek dosyası anlaşılır hata verir, kayda dokunmaz", {}, 
   assert.deepEqual(await saved(b), before);
 });
 
-scenario("kopya sınırı: aynı günün fazla kopyaları önceki günleri silmez", {}, async (b) => {
+scenario("copy limit: extra copies of one day don't remove earlier days", {}, async (b) => {
   await seed(b, { folders: Array.from({ length: 15 }, (_, n) => folder(n, `K${n}`)), chats: [] });
   const days = await b.worker.evaluate(async () => {
     const old = await vault.seal({ folders: [], chats: [] });
@@ -307,7 +309,7 @@ scenario("kopya sınırı: aynı günün fazla kopyaları önceki günleri silme
   assert.deepEqual(days, [10, 5, 4]);
 });
 
-scenario("5.000 klasörsüz sohbette öneriler paneli dondurmaz", {}, async (b) => {
+scenario("5,000 unfiled chats: suggestions don't freeze the panel", {}, async (b) => {
   const folders = Array.from({ length: 40 }, (_, n) => folder(n, `Konu${String.fromCharCode(97 + (n % 26))}${n} işleri`));
   await seed(b, { folders, chats: Array.from({ length: 5000 }, (_, n) => chat(n, `Konu${String.fromCharCode(97 + (n % 26))}${n % 40} notu ${n}`, { tags: ["x"] })) });
   const t = await openTab(b);
@@ -317,11 +319,11 @@ scenario("5.000 klasörsüz sohbette öneriler paneli dondurmaz", {}, async (b) 
   await t.click("Klasörsüz sohbetler");
   await t.sees("klasör önerisi var");
   await t.click("Birden çok seç");
-  console.log(`# öneri listesi ${Date.now() - time} ms`);
+  console.log(`# suggestion list ${Date.now() - time} ms`);
   assert.ok(Date.now() - time < 2000);
 });
 
-scenario("arama: getirilmemiş sohbetler için yol gösterir", {}, async (b) => {
+scenario("search: shows the way to chats that were not fetched", {}, async (b) => {
   await seed(b, { folders: [folder(1, "Okul")], chats: [chat(0, "Fizik", { folderId: id(901) })] });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
@@ -330,7 +332,7 @@ scenario("arama: getirilmemiş sohbetler için yol gösterir", {}, async (b) => 
   assert.deepEqual(await t.rows(), ["Özvektör nedir"]);
 });
 
-scenario("uzun öneri listesinde işaret kaldırınca liste başa sarmaz", { titles: Array.from({ length: 60 }, (_, n) => `Fizik konusu ${n}`) }, async (b) => {
+scenario("unchecking in a long suggestion list doesn't jump to the top", { titles: Array.from({ length: 60 }, (_, n) => `Fizik konusu ${n}`) }, async (b) => {
   await seed(b, { folders: [folder(1, "Fizik")], chats: [] });
   const t = await openTab(b);
   await t.click("Sohbet klasörlerini aç");
@@ -342,7 +344,7 @@ scenario("uzun öneri listesinde işaret kaldırınca liste başa sarmaz", { tit
   assert.ok(await t.ask(({ all }) => all(".review")[0].scrollTop) > 500);
 });
 
-scenario("rastgele 400 işlemden sonra kayıtlar tutarlı kalır", {}, async (b) => {
+scenario("data stays consistent after 400 random operations", {}, async (b) => {
   const problems = await b.worker.evaluate(async () => {
     let seed = 7;
     const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
@@ -363,21 +365,153 @@ scenario("rastgele 400 işlemden sonra kayıtlar tutarlı kalır", {}, async (b)
           const before = text(plain(state));
           const removed = await mutate("deleteFolder", { id: f });
           await mutate("put", removed);
-          if (text(plain(state)) !== before) found.push(`${i}: silmeyi geri alma farklı`);
+          if (text(plain(state)) !== before) found.push(`${i}: undoing a deletion differs`);
         } else if (step === 3) await mutate("saveMany", { items: [item(), item(), item()] });
         else if (step === 4 && rnd(5) === 0) await mutate("put", { folders, chats, backup: true });
         else await mutate("saveChat", item());
       } catch (error) {
-        if (!/Alt klasör/.test(error.message)) found.push(`${i}: ${error.message}`);
+        if (!/error\.(hasS|s)ubfolder/.test(error.message)) found.push(`${i}: ${error.message}`);
       }
       const now = state;
-      for (const x of now.folders.values()) if (x.parentId && (!now.folders.has(x.parentId) || now.folders.get(x.parentId).parentId)) found.push(`${i}: klasör bağı`);
-      for (const c of now.chats.values()) if (c.folderId ? !now.folders.has(c.folderId) : !c.tags.length && !c.pinned) found.push(`${i}: sohbet bağı`);
+      for (const x of now.folders.values()) if (x.parentId && (!now.folders.has(x.parentId) || now.folders.get(x.parentId).parentId)) found.push(`${i}: folder link`);
+      for (const c of now.chats.values()) if (c.folderId ? !now.folders.has(c.folderId) : !c.tags.length && !c.pinned) found.push(`${i}: chat link`);
     }
     const memory = text(plain(state));
     state = null;
-    if (text(await actions.read()) !== memory) found.push("diskteki kayıt farklı");
+    if (text(await actions.read()) !== memory) found.push("the stored data differs");
     return found;
   });
   assert.deepEqual(problems.slice(0, 5), []);
+});
+
+test("both languages have the same messages", async () => {
+  await import(`${EXTENSION}/src/i18n.js`);
+  const { en, tr } = globalThis.SK.MESSAGES;
+  assert.deepEqual(Object.keys(tr), Object.keys(en));
+  for (const key of Object.keys(en)) {
+    assert.equal(typeof tr[key], typeof en[key], key);
+    assert.equal(tr[key].length > 0, en[key].length > 0, key);
+    if (Array.isArray(en[key])) assert.equal(tr[key].length, en[key].length, key);
+  }
+  // Every key used in the code exists, and every message is used.
+  const code = (await Promise.all((await readdir(`${EXTENSION}/src`)).filter((f) => f !== "i18n.js").map((f) => readFile(`${EXTENSION}/src/${f}`, "utf8")))).join("\n");
+  const used = new Set([...code.matchAll(/\b(?:t|text)\("([\w.]+)"/g), ...code.matchAll(/"(error\.\w+)"/g)].map((m) => m[1]));
+  assert.deepEqual([...used].filter((key) => !(key in en)), []);
+  assert.deepEqual(Object.keys(en).filter((key) => !used.has(key)), []);
+  for (const lang of ["en", "tr"]) {
+    const { name, description } = JSON.parse(await readFile(`${EXTENSION}/_locales/${lang}/messages.json`, "utf8"));
+    assert.ok(name.message.length <= 75 && description.message.length <= 132, lang);
+  }
+});
+
+scenario("English: a new install starts in English and works end to end", { lang: undefined }, async (b) => {
+  const t = await openTab(b);
+  await t.click("Open chat folders");
+  await t.sees("What is stored?");
+  await t.click("Türkçe");
+  await t.sees("Hangi bilgilerin saklanıyor?");
+  await t.click("English");
+  await t.click("Accept and start");
+  await t.click("School");
+  await t.click("Unfiled chats");
+  await t.click("Get my chats");
+  assert.equal((await t.rows()).length, TITLES.length, "links inside messages are not chats");
+  await t.click("Add to folder: Introduction to AI");
+  await t.click("School");
+  await t.sees("“Introduction to AI” was added to School.");
+  await t.click("Undo");
+  await t.until(async () => (await saved(b)).chats.length === 0, "undo");
+  await t.click("Settings and data");
+  await t.sees("The backup file is not encrypted.");
+  const [page] = await Promise.all([b.context.waitForEvent("page"), t.click("Privacy policy")]);
+  assert.match(page.url(), /\/privacy\.html$/);
+  assert.deepEqual(t.errors, []);
+});
+
+scenario("language: people who used an earlier version keep Turkish, and can switch", { lang: undefined }, async (b) => {
+  await b.worker.evaluate(() => store.set({ ui: { consent: 2, open: true } })); // as 0.4.0 left it
+  const one = await openTab(b);
+  await one.sees("Klasörler");
+  const two = await openTab(b);
+  await two.sees("Klasörler");
+  await one.click("Ayarlar ve veriler");
+  await one.ask(({ all }) => { const e = all("select")[0]; e.value = "en"; e.dispatchEvent(new Event("change")); });
+  await one.sees("Settings and your data");
+  await two.sees("Create your first folder");
+  assert.equal(await two.ask(({ root }) => root.querySelector(".root").lang), "en");
+  await b.worker.evaluate(() => actions.wipe());
+  await one.sees("What is stored?");
+});
+
+scenario("errors from the background are shown in the panel's language", { lang: "en" }, async (b) => {
+  await seed(b, { folders: [folder(1, "School")], chats: [] });
+  const t = await openTab(b);
+  await t.click("Open chat folders");
+  await t.click("Settings and data");
+  const [chooser] = await Promise.all([t.page.waitForEvent("filechooser"), t.click("Load backup")]);
+  await chooser.setFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await t.sees("This file is not a Chat Folders backup.");
+  await b.worker.evaluate(async () => { await setUi({ consent: 0 }); });
+  await t.click("New folder");
+  await t.fill("Folder name", "Late");
+  await t.sees("Accept the notice first.");
+});
+
+for (const [site, url] of [["claude", `https://claude.ai/project/${id(50)}`], ["chatgpt", "https://chatgpt.com/g/g-p-0123abcd-physics/project"]]) {
+  scenario(`project page: its chats come to the list (${site})`, { lang: "en" }, async (b) => {
+    await seed(b, { folders: [folder(1, "School")], chats: [] });
+    const t = await openTab(b, url);
+    await t.click("Open chat folders");
+    await t.click("Unfiled chats");
+    await t.click("Get my chats");
+    assert.deepEqual(await t.rows(), TITLES);
+    await t.click("Add to folder: Fizik ödevi");
+    await t.click("School");
+    await t.sees("was added to School");
+    assert.deepEqual((await saved(b)).chats.map((c) => [c.site, c.id, c.title]), [[site, id(2), "Fizik ödevi"]]);
+  });
+}
+
+scenario("search: words in any order, tags with #", { lang: "en" }, async (b) => {
+  await seed(b, { folders: [folder(1, "School")], chats: [chat(0, "Physics homework", { folderId: id(901), tags: ["urgent"] }), chat(1, "Physics exam", { folderId: id(901) })] });
+  const t = await openTab(b);
+  await t.click("Open chat folders");
+  const find = async (query) => { await t.fill("Search chats or tags", query, false); return t.rows(); };
+  assert.deepEqual(await find("homework physics"), ["Physics homework"]);
+  assert.deepEqual(await find("school exam"), ["Physics exam"]);
+  assert.deepEqual(await find("#urg"), ["Physics homework"]);
+  assert.deepEqual(await find("physics biology"), []);
+});
+
+scenario("choosing a folder: typing narrows the list, an existing name is reused", { lang: "en" }, async (b) => {
+  await seed(b, { folders: [folder(1, "School"), folder(2, "Physics", { parentId: id(901) }), folder(3, "Travel")], chats: [] });
+  const t = await openTab(b, `https://claude.ai/chat/${id(2)}`);
+  await t.click("Open chat folders");
+  await t.click("Add to folder");
+  const options = () => t.ask(({ all }) => all(".options .option").map((e) => e.textContent));
+  assert.deepEqual(await options(), ["School", "Physics", "Travel"]);
+  await t.fill("Find or create a folder", "phy", false);
+  assert.deepEqual(await options(), ["Physics"]);
+  await b.worker.evaluate(() => mutate("createFolder", { name: "From another tab" }));
+  await t.page.waitForTimeout(300);
+  assert.deepEqual(await options(), ["Physics"], "still narrowed after a redraw");
+  await t.page.keyboard.type("sics");
+  await t.page.keyboard.press("Enter");
+  await t.sees("was added to School / Physics.");
+  const data = await saved(b);
+  assert.equal(data.folders.length, 4);
+  assert.equal(data.chats[0].folderId, id(902));
+  assert.deepEqual(await t.leaks(), []);
+});
+
+scenario("suggestions: short folder names count, common words don't", { lang: "en", titles: ["SQL join question", "What is the best way to travel", "How to fix the tax form", "The new plan"] }, async (b) => {
+  await seed(b, { folders: [folder(1, "SQL"), folder(2, "Tax"), folder(3, "The new")], chats: [] });
+  const t = await openTab(b);
+  await t.click("Open chat folders");
+  await t.click("Unfiled chats");
+  await t.click("Get my chats");
+  await t.click("Folder suggestions for 2 chats");
+  await t.click("Move 2 chats");
+  await t.sees("2 chats moved to the suggested folders.");
+  assert.deepEqual((await saved(b)).chats.map((c) => [c.title, c.folderId]).sort(), [["How to fix the tax form", id(902)], ["SQL join question", id(901)]]);
 });

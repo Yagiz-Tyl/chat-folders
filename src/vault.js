@@ -1,6 +1,6 @@
-// Kayıtların şifreli saklanması (yalnızca arka planda çalışır).
-// Veri: chrome.storage.local "vault" = { iv, data }, AES-256-GCM.
-// Anahtar: eklentinin kendi IndexedDB'sinde, dışarı aktarılamaz CryptoKey olarak.
+// Encrypted storage of the data (runs only in the background).
+// Data: chrome.storage.local "vault" = { iv, data }, AES-256-GCM.
+// Key: in the extension's own IndexedDB, as a non-extractable CryptoKey.
 (() => {
   const DB = "sohbet-klasorleri";
   const encode = (bytes) => {
@@ -41,10 +41,10 @@
     return { iv: encode(iv), data: encode(new Uint8Array(data)) };
   }
 
-  // Anahtar yoksa ya da veri bozulmuşsa hata verir; mevcut kayda dokunmaz.
+  // Fails if the key is missing or the data is damaged. Never touches what is stored.
   async function open({ iv, data }) {
     const key = await readKey();
-    if (!key) throw new Error("Şifreleme anahtarı bulunamadı.");
+    if (!key) throw new Error("error.noKey");
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(iv) }, key, decode(data));
     return JSON.parse(new TextDecoder().decode(plain));
   }

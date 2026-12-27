@@ -1,4 +1,4 @@
-// Sitelere özgü her şey bu dosyada. Bir site arayüzünü değiştirirse yalnızca burası güncellenir.
+// Everything specific to a site is in this file. If a site changes its pages, only this needs updating.
 (() => {
   const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
@@ -6,14 +6,14 @@
     chatgpt: {
       label: "ChatGPT",
       host: "chatgpt.com",
-      // /c/<id> ve özel GPT'lerdeki /g/<gpt>/c/<id>. Yeni sohbetlerin geçici
-      // "WEB:" ve "local-chatgpt:" kimlikleri bilerek eşleşmez.
+      // /c/<id>, and /g/<gpt or project>/c/<id>. The temporary "WEB:" and "local-chatgpt:"
+      // ids of new chats are left out on purpose.
       path: new RegExp(`^(?:/g/[^/]+)?/c/(${UUID})/?$`, "i"),
       url: (id) => `https://chatgpt.com/c/${id}`,
       linkSelector: 'a[href*="/c/"]',
       titleSelector: '[data-thread-title="true"]',
       titleSuffix: /\s*[-–|]\s*ChatGPT\s*$/i,
-      listPage: null,
+      listPage: /^\/g\/[^/]+\/project\/?$/,
     },
     claude: {
       label: "Claude",
@@ -23,7 +23,7 @@
       linkSelector: 'a[href*="/chat/"]',
       titleSelector: null,
       titleSuffix: /\s*[-–|]\s*Claude\s*$/i,
-      listPage: /^\/recents\/?$/,
+      listPage: new RegExp(`^/(?:recents|project/${UUID})/?$`, "i"),
     },
   };
 
@@ -35,7 +35,7 @@
     return Object.keys(SITES).find((key) => SITES[key].host === host) || null;
   }
 
-  // Adresten { site, id } çıkarır; sohbet adresi değilse null döner.
+  // Turns an address into { site, id }, or null if it is not a chat.
   function parseChatUrl(href, base) {
     let url;
     try {
@@ -57,15 +57,16 @@
     return "";
   }
 
-  // Satırdaki ilk metin başlıktır; sonrasında "Includes an artifact" gibi ekler gelebilir.
+  // The first text in a row is the title. Extras such as "Includes an artifact" can follow it.
   function linkTitle(link, site) {
     const { titleSelector } = SITES[site];
     const marked = titleSelector && link.querySelector(titleSelector);
     return clean(marked?.textContent) || firstText(link) || clean(link.getAttribute("aria-label"));
   }
 
-  // Sayfanın kendi sohbet listelerindeki bağlantılar. Mesajların içinde geçen
-  // bağlantılar sayılmaz, çünkü onların metni sohbetin başlığı değildir.
+  // Links in the site's own chat lists: the sidebar, plus the whole page where the page
+  // itself is a list (listPage: recent chats, a project). Links inside messages don't
+  // count, because their text is not the chat's title.
   function visibleChats(site) {
     const { linkSelector, listPage } = SITES[site];
     const wholePage = listPage?.test(location.pathname);
@@ -83,7 +84,7 @@
   function draggedTitle(dataTransfer) {
     const html = dataTransfer.getData("text/html");
     if (!html) return "";
-    // DOMParser ile açılan belgede betik ve görsel çalışmaz; yalnızca metni alınır.
+    // Scripts and images don't run in a DOMParser document; only its text is used.
     const link = new DOMParser().parseFromString(html, "text/html").querySelector("a");
     return link ? firstText(link) : "";
   }
