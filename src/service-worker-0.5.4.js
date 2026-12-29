@@ -1,7 +1,7 @@
 // The only owner of the data. Panels can only ask for the operations below.
 // The file name must change with every version: if it stays the same, Chrome can keep running the old code.
 // Errors carry message keys from i18n.js; the panel shows them in its own language.
-const VERSION = "0.5.3";
+const VERSION = "0.5.4";
 importScripts("i18n.js", "sites.js", "model.js", "vault.js");
 
 const { COLORS, clean, lower, chatKey, cleanTags, cleanFolder, cleanChat, fixParents, vault } = SK;

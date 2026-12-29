@@ -1,4 +1,5 @@
 {
+  "storeName": { "message": "Chat Folders: Your AI chats, finally filed" },
   "appName": { "message": "Chat Folders" },
   "appDescription": { "message": "Folders and tags for your ChatGPT and Claude chats. Independent extension. Your data stays in this browser, encrypted." }
 }

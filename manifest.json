@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "__MSG_appName__",
-  "version": "0.5.3",
+  "name": "__MSG_storeName__",
+  "short_name": "__MSG_appName__",
+  "version": "0.5.4",
   "default_locale": "en",
   "description": "__MSG_appDescription__",
   "minimum_chrome_version": "117",
@@ -18,7 +19,7 @@
     "default_title": "__MSG_appName__"
   },
   "background": {
-    "service_worker": "src/service-worker-0.5.3.js"
+    "service_worker": "src/service-worker-0.5.4.js"
   },
   "content_scripts": [
     {

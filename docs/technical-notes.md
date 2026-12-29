@@ -8,7 +8,7 @@ Plain JavaScript on Manifest V3, with no build step and no runtime dependencies.
 - **Closed to the page.** The panel sits in a closed shadow root and stops typing, paste and drag events before the site can see them.
 - **One file per moving part.** Everything that depends on how the two sites are built is in [`src/sites.js`](../src/sites.js).
 
-The 39 automated [tests](../tests) run the extension in real Chromium against sample pages. They cover encryption, undo, damaged data, two open tabs and 5,000 chats.
+The 41 automated [tests](../tests) run the extension in real Chromium against sample pages. They cover encryption, undo, damaged data, two open tabs and 5,000 chats.
 
 ## Installing
 

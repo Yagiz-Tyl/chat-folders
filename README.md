@@ -26,7 +26,7 @@ If you move the folder later, Chrome treats it as a new extension and your folde
 
 ## Privacy
 
-Your folders stay in your browser, encrypted. There is no server and no tracking, and the extension does not read your messages, passwords or API keys. [Privacy policy](privacy.html)
+Your folders stay in your browser, encrypted. There is no server and no tracking, and the extension does not read your messages, passwords or API keys. [Privacy policy](docs/privacy.md)
 
 ## License
 

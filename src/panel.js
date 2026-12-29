@@ -859,6 +859,7 @@
     selecting = false;
     note.hidden = true;
     call("setOpen", { open }).catch(() => {});
+    nav.href = null; // what happened while the panel was closed is not known
     if (open && ui.accepted) scan();
     root.classList.toggle("dark", isDark());
     render();
@@ -957,8 +958,7 @@
   const unlisted = new Set(); // projects whose threads could not be listed
   let lastSignature = "";
 
-  // null: not known, because a closed panel reads nothing from the page itself.
-  const pageTitle = () => (!SK.inProject(site) ? document.title : ui.open ? SK.threadTitle() : null);
+  const pageTitle = () => (SK.inProject(site) ? SK.threadTitle() : document.title);
 
   function trackNavigation() {
     if (nav.href === location.href) return;
@@ -966,18 +966,22 @@
   }
 
   // Looks only at the open chat's address and tab title. Does not read the chat list.
+  // Runs only while the panel is open and the notice was accepted, as the privacy policy says.
   function scan() {
     trackNavigation();
     const ref = parseChatUrl(location.href);
     if (ref) {
-      const settled = (nav.title !== null && pageTitle() !== nav.title) || Date.now() - nav.at > 3000;
+      const waited = Date.now() - nav.at > 3000;
+      const settled = pageTitle() !== nav.title || waited;
       const thread = SK.isThread(ref);
       let read = settled ? (thread ? SK.threadTitle() : SK.documentTitle(site)) : "";
       const before = seen.get(chatKey(ref))?.title || chats.get(chatKey(ref))?.title;
       if (before && read.endsWith(` - ${before}`)) read = before; // the tab can also name the project
       const known = seen.get(chatKey(ref))?.title || (thread && (chats.get(chatKey(ref))?.title || SK.documentTitle(site))) || "";
       current = { ...ref, title: read || known, unread: thread && settled && !read };
-      if (read) refreshTitles([current]);
+      // The title can still be the previous chat's when the panel opens right after a move,
+      // so a stored title is only replaced once the page has had time to settle.
+      if (read && waited) refreshTitles([current]);
     } else current = null;
     root.classList.toggle("dark", isDark());
     const project = SK.projectOf(site);
@@ -1036,7 +1040,6 @@
     }
   });
   document.documentElement.append(host);
-  trackNavigation();
   root.classList.toggle("dark", isDark());
   if (ui.open) setOpen(true);
   else render();
@@ -1050,7 +1053,6 @@
     }
     // If the site redraws the whole page, the panel can fall off it.
     if (!host.isConnected) document.documentElement.append(host);
-    trackNavigation();
     if (ui.open && ui.accepted && !document.hidden && scan()) render();
   }, 1000);
 })();

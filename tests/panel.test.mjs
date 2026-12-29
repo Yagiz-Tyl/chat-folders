@@ -249,6 +249,9 @@ test("same version everywhere, no wider permissions", async () => {
   assert.match(await read(worker), new RegExp(`VERSION = "${manifest.version}"`));
   assert.match(await read("gizlilik.html"), new RegExp(`Sürüm ${manifest.version} `));
   assert.match(await read("privacy.html"), new RegExp(`version ${manifest.version},`));
+  // docs/privacy.md is the copy of the policy that people read on GitHub.
+  const words = (text) => text.replace(/<style>.*?<\/style>|<title>.*?<\/title>|<[^>]*>/gs, " ").replace(/^(#+|-) /gm, " ").split(/\s+/).filter(Boolean).join(" ");
+  assert.equal(words(await read("docs/privacy.md")), words(await read("privacy.html")));
   assert.deepEqual(manifest.permissions, ["storage", "unlimitedStorage"]);
   assert.equal(manifest.host_permissions, undefined);
   assert.deepEqual(manifest.content_scripts.map((s) => s.matches), [["https://chatgpt.com/*", "https://claude.ai/*"]]);
@@ -398,12 +401,12 @@ test("both languages have the same messages", async () => {
   const used = new Set([...code.matchAll(/\b(?:t|text)\("([\w.]+)"/g), ...code.matchAll(/"(error\.\w+)"/g)].map((m) => m[1]));
   assert.deepEqual([...used].filter((key) => !(key in en)), []);
   assert.deepEqual(Object.keys(en).filter((key) => !used.has(key)), []);
-  const { appName, appDescription } = JSON.parse(await readFile(`${EXTENSION}/_locales/en/messages.json`, "utf8"));
-  assert.ok(appName.message.length <= 75 && appDescription.message.length <= 132);
+  const { appName, storeName, appDescription } = JSON.parse(await readFile(`${EXTENSION}/_locales/en/messages.json`, "utf8"));
+  assert.ok(storeName.message.startsWith(appName.message) && storeName.message.length <= 75 && appDescription.message.length <= 132);
 });
 
 scenario("English: a new install starts in English, even in a Turkish browser, and works end to end", { lang: undefined, browserLang: "tr" }, async (b) => {
-  assert.deepEqual(await b.worker.evaluate(() => [chrome.i18n.getUILanguage(), chrome.runtime.getManifest().name]), ["tr", "Chat Folders"]);
+  assert.deepEqual(await b.worker.evaluate(() => [chrome.i18n.getUILanguage(), chrome.runtime.getManifest().short_name]), ["tr", "Chat Folders"]);
   const t = await openTab(b);
   await t.click("Open chat folders");
   await t.sees("What is stored?");
@@ -644,4 +647,46 @@ scenario("newer Claude project whose threads can't be read: explained, filed und
   assert.deepEqual((await saved(b)).chats.map((c) => [c.id, c.title]), [[thread("PlainDemo", 3), "Trip plans"]]);
   await t.page.reload();
   await t.sees("Open chat\nTrip plans");
+});
+
+scenario("nothing is read from the page before the notice is accepted or while the panel is closed", { lang: "en" }, async (b) => {
+  const t = await openTab(b, `https://claude.ai/chat/${id(0)}`);
+  // Counts reads of the tab title in the extension's own world, where the panel runs.
+  const cdp = await b.context.newCDPSession(t.page);
+  const worlds = [];
+  cdp.on("Runtime.executionContextCreated", ({ context }) => worlds.push(context));
+  await cdp.send("Runtime.enable");
+  const { id: contextId } = worlds.find((w) => w.origin.startsWith("chrome-extension://"));
+  const evaluate = async (expression) => (await cdp.send("Runtime.evaluate", { contextId, expression, returnByValue: true })).result.value;
+  await evaluate(`globalThis.titleReads = 0; { const { get } = Object.getOwnPropertyDescriptor(Document.prototype, "title");
+    Object.defineProperty(document, "title", { configurable: true, get() { titleReads++; return get.call(document); } }); }`);
+  let step = 1;
+  const readsIn = async (ms) => {
+    await evaluate("titleReads = 0");
+    await t.page.evaluate((path) => history.pushState(null, "", path), `/chat/${id(step++ % 2)}`);
+    await t.page.waitForTimeout(ms);
+    return evaluate("titleReads");
+  };
+  assert.equal(await readsIn(2500), 0, "closed, not accepted");
+  await t.click("Open chat folders");
+  assert.equal(await readsIn(2500), 0, "open, not accepted");
+  await t.click("Accept and start");
+  await t.sees("Introduction to AI");
+  assert.ok(await readsIn(2500) > 0, "the open chat is followed while the panel is open");
+  await t.click("Close panel");
+  assert.equal(await readsIn(2500), 0, "closed again");
+});
+
+scenario("opening the panel after moving to another chat shows the new chat's name at once", { lang: "en" }, async (b) => {
+  await seed(b, { folders: [folder(1, "School")], chats: [0, 1].map((n) => chat(n, TITLES[n], { folderId: id(901) })) });
+  const t = await openTab(b, `https://claude.ai/chat/${id(0)}`);
+  await t.click("Open chat folders");
+  const title = () => t.ask(({ all }) => all(".now .title")[0]?.textContent);
+  await t.until(async () => (await title()) === TITLES[0], "first name");
+  await t.click("Close panel");
+  await t.page.evaluate(([path, name]) => { history.pushState(null, "", path); document.title = `${name} - Claude`; }, [`/chat/${id(1)}`, TITLES[1]]);
+  await t.click("Open chat folders");
+  assert.equal(await title(), TITLES[1]);
+  await t.page.waitForTimeout(4500);
+  assert.deepEqual((await saved(b)).chats.map((c) => c.title).sort(), TITLES.slice(0, 2).sort());
 });
