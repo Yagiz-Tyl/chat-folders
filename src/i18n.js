@@ -65,9 +65,13 @@
       looseHint: "The chats visible on this page are listed here. Press “Add to folder” next to each one to choose its place.",
       getChats: "Get my chats",
       refreshList: "Refresh list",
+      getProjectChats: "Get this project’s chats",
+      thisProject: "This project",
+      otherChats: "Other chats",
       allFiled: "All the chats you got are in folders.",
       moreChatsHint: "Missing some? Scroll down the site’s chat list or open a project’s page, then refresh.",
       noChatsFound: "No chat list was found on this page. Open a chat to add it to a folder from the top of the panel.",
+      threadsNotListed: "This project’s threads can’t be listed. Open a thread to add it to a folder from the top of the panel.",
       noResults: "No matching chats. Try another word.",
       looseNotSearched: "Chats that are not in a folder can be searched only after you get them into the list.",
 
@@ -87,6 +91,8 @@
       suggested: "Suggested",
 
       // Chat sheet
+      threadName: "Thread name",
+      threadNameHint: "The name could not be read from the page. Type one so you can find this thread later.",
       whichFolder: "Which folder?",
       findOrCreate: "Find or create a folder",
       createAndAdd: "Create and add",
@@ -226,9 +232,13 @@
       looseHint: "Bu sayfada görünen sohbetlerin burada listelenir. Her birinin yanındaki “Klasöre koy” ile yerini seçersin.",
       getChats: "Sohbetlerimi getir",
       refreshList: "Listeyi yenile",
+      getProjectChats: "Bu projenin sohbetlerini getir",
+      thisProject: "Bu proje",
+      otherChats: "Diğer sohbetler",
       allFiled: "Getirdiğin bütün sohbetler klasörlerde.",
       moreChatsHint: "Eksik varsa sitenin sohbet listesini aşağı kaydır ya da projenin sayfasını aç, sonra yenile.",
       noChatsFound: "Bu sayfada sohbet listesi bulunamadı. Bir sohbeti açıp yukarıdan klasöre koyabilirsin.",
+      threadsNotListed: "Bu projenin konuşmaları listelenemiyor. Bir konuşmayı açıp yukarıdan klasöre koyabilirsin.",
       noResults: "Eşleşen sohbet yok. Başka bir kelime dene.",
       looseNotSearched: "Klasöre koymadığın sohbetler ancak listeye getirince aranır.",
 
@@ -245,6 +255,8 @@
       hintsApply: (n) => `${n} sohbeti yerleştir`,
       suggested: "Önerilen",
 
+      threadName: "Konuşmanın adı",
+      threadNameHint: "Adı sayfadan okunamadı. Sonra bulabilmek için bir ad yaz.",
       whichFolder: "Hangi klasöre?",
       findOrCreate: "Klasör bul ya da oluştur",
       createAndAdd: "Oluştur ve koy",

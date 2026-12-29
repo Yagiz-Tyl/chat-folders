@@ -62,8 +62,9 @@ header h1 { font-size: 16px; font-weight: 650; flex: 1; }
 .form { display: flex; gap: 8px; }
 
 /* Open chat */
-.now { background: var(--main-soft); border-radius: 10px; padding: 12px; margin-bottom: 14px; display: grid; gap: 8px; }
-.now .title { font-weight: 600; overflow-wrap: anywhere; }
+.now-slot { padding: 0 16px 14px; }
+.now { background: var(--main-soft); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
+.now .title { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .now .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .place { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -86,6 +87,9 @@ header h1 { font-size: 16px; font-weight: 650; flex: 1; }
 .fold[aria-expanded=true] .chevron { transform: rotate(90deg); }
 .group ul { padding: 0 0 8px 26px; }
 .none { color: var(--soft); padding: 0 0 10px 26px; font-size: 13px; }
+.part { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-top: 8px; }
+.part h3 { font-size: 13px; font-weight: 600; }
+.top { margin: 4px 0 8px; }
 .rest { margin: 0 0 8px 26px; }
 .row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
 .row input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--main); cursor: pointer; }

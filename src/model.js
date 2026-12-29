@@ -1,6 +1,6 @@
 // The shape of folder and chat records. Used by both the panel and the background.
 (() => {
-  const { SITES, UUID, clean } = SK;
+  const { SITES, UUID, clean, chatId } = SK;
   const COLORS = ["#d1495b", "#d97b29", "#b8960c", "#3f9142", "#1f8a8a", "#3b76d1", "#7d5fd3", "#b0508f"];
   const ID = new RegExp(`^${UUID}$`, "i");
 
@@ -42,10 +42,12 @@
 
   // A chat with no folder, tag or pin is not stored, so that returns null too.
   function cleanChat(c, hasFolder) {
-    if (typeof c?.site !== "string" || !Object.hasOwn(SITES, c.site) || !ID.test(c.id)) return null;
+    if (typeof c?.site !== "string" || !Object.hasOwn(SITES, c.site)) return null;
+    const id = chatId(c.site, c.id);
+    if (!id) return null;
     const chat = {
       site: c.site,
-      id: c.id.toLowerCase(),
+      id,
       title: clean(String(c.title ?? "")),
       folderId: hasFolder(c.folderId) ? c.folderId : null,
       tags: cleanTags(c.tags),

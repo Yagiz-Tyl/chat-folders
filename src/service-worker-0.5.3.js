@@ -1,7 +1,7 @@
 // The only owner of the data. Panels can only ask for the operations below.
 // The file name must change with every version: if it stays the same, Chrome can keep running the old code.
 // Errors carry message keys from i18n.js; the panel shows them in its own language.
-const VERSION = "0.5.0";
+const VERSION = "0.5.3";
 importScripts("i18n.js", "sites.js", "model.js", "vault.js");
 
 const { COLORS, clean, lower, chatKey, cleanTags, cleanFolder, cleanChat, fixParents, vault } = SK;
@@ -186,15 +186,11 @@ const mutations = {
 const getUi = async () => (await store.get("ui")).ui || {};
 const setUi = async (patch) => store.set({ ui: { ...(await getUi()), ...patch } });
 
-// The panel starts in the browser's language. People who used a version before 0.5.0,
-// which was only in Turkish, keep Turkish until they choose otherwise.
+// The panel is in English until the user picks another language. The choice is kept in
+// "language"; the older "lang" is ignored, because 0.5.0 also filled it in by itself.
 async function language() {
-  const { lang, consent } = await getUi();
-  if (Object.hasOwn(SK.MESSAGES, lang ?? "")) return lang;
-  const known = consent > 0 || Object.keys(await store.get(null)).some((key) => /^(vault$|ui:open$|folder:|chat:)/.test(key));
-  if (!known) return chrome.i18n.getUILanguage().toLowerCase().startsWith("tr") ? "tr" : "en";
-  await setUi({ lang: "tr" });
-  return "tr";
+  const { language: chosen } = await getUi();
+  return Object.hasOwn(SK.MESSAGES, chosen ?? "") ? chosen : "en";
 }
 
 const text = async (key) => {
@@ -219,13 +215,14 @@ const actions = {
       returning: ui.consent > 0 && ui.consent < CONSENT,
       collapsed: ui.collapsed || [],
       tabHidden: ui.tabHidden === true,
-      shortcut: command?.shortcut || "",
+      // A Turkish Chrome calls the Shift key "ÜstKrktr"; the key itself says Shift.
+      shortcut: (command?.shortcut || "").replace("ÜstKrktr", "Shift"),
     };
   },
   setOpen: ({ open }) => setUi({ open: open === true }),
   setLang: async ({ lang }) => {
     if (!Object.hasOwn(SK.MESSAGES, lang)) return;
-    await setUi({ lang });
+    await setUi({ language: lang });
     notify();
   },
   setTabHidden: async ({ hidden }) => {
@@ -236,7 +233,7 @@ const actions = {
     const { folders } = await load();
     await setUi({ collapsed: ids.filter((id) => id === "pinned" || folders.has(id)) });
   },
-  accept: async () => setUi({ lang: await language(), consent: CONSENT }),
+  accept: () => setUi({ consent: CONSENT }),
   read: async () => {
     return plain(await load());
   },
@@ -255,12 +252,11 @@ const actions = {
     return { undo };
   },
   wipe: async () => {
-    const lang = await language();
-    const { tabHidden = false } = await getUi();
+    const { tabHidden = false, language: chosen } = await getUi();
     await store.clear();
     await vault.forgetKey();
     state = null;
-    await store.set({ ui: { open: true, tabHidden, lang } });
+    await store.set({ ui: { open: true, tabHidden, ...(chosen && { language: chosen }) } });
     notify();
   },
   openPrivacy: async () => chrome.tabs.create({ url: chrome.runtime.getURL(await text("privacyPage")) }),

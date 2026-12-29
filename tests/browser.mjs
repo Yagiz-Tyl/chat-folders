@@ -10,14 +10,33 @@ export const EXTENSION = process.env.EXTENSION || fileURLToPath(new URL("..", im
 export const id = (n) => `${String(n).padStart(8, "0")}-1111-4222-8333-444444444444`;
 const escape = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
+export const thread = (project, n) => `chan_${project}/cmsg_${project}Thread${n}x`;
+
+// Claude's newer projects: messages on the left, threads on the right. In "LinksDemo" the
+// threads are links and an open thread has a labelled back button; in "PlainDemo" neither is so.
+function projectPage(url, titles, project) {
+  const plain = project === "PlainDemo";
+  const href = (n) => `/code/project/chan_${project}?thread=${thread(project, n).split("/")[1]}`;
+  const open = url.searchParams.get("thread")?.match(/Thread(\d+)x$/)?.[1];
+  const row = (title, n) => (plain ? `<button>${escape(title)}</button>` : `<a href="${href(n)}" style="display:flex"><span>${escape(title)}</span><span>Working on it</span></a>`);
+  const pane = open === undefined
+    ? titles.map(row).join("")
+    : `<div><div><button ${plain ? "" : 'aria-label="Back to threads"'}><svg></svg></button></div><div>${escape(titles[open])}</div></div><p>First message of the thread</p>`;
+  return `<!doctype html><title>Big project - Claude Code</title><body style="margin:0;background:#fff"><nav><a href="/chat/${id(90)}">Ordinary chat</a></nav>
+    <header><button aria-label="Back to projects"><svg></svg></button><h1>Big project</h1></header><main><p>Done in <a href="${href(0)}">my draft</a>.</p></main><section>${pane}</section>`;
+}
+
 // Sidebar on every page. A project's page lists its chats in the middle instead, with a
 // line of preview text. Other pages have a message containing a link to some chat.
 function sitePage(url, titles) {
   const claude = url.host === "claude.ai";
+  const project = url.pathname.match(/^\/code\/project\/chan_(\w+)$/)?.[1];
+  if (project) return projectPage(url, titles, project);
   if (/^\/project\/|\/project$/.test(url.pathname)) {
     const base = claude ? "/chat/" : url.pathname.replace(/project$/, "c/");
+    const side = [90, 91].map((n) => `<a href="${claude ? "/chat/" : "/c/"}${id(n)}">Ordinary chat ${n}</a>`).join("") + `<a href="${base}${id(0)}">${escape(titles[0] ?? "")}</a>`;
     const list = titles.map((title, n) => `<li><a href="${base}${id(n)}"><div>${escape(title)}</div><div>Preview of a message</div></a></li>`).join("");
-    return `<!doctype html><title>Project</title><body style="margin:0;background:#fff"><nav></nav><main><ul>${list}</ul></main>`;
+    return `<!doctype html><title>${claude ? "Thesis - Claude" : "ChatGPT - Thesis"}</title><body style="margin:0;background:#fff"><nav>${side}</nav><main><ul>${list}</ul></main>`;
   }
   const links = titles.map((title, n) => claude
     ? `<a href="/chat/${id(n)}"><span>${escape(title)}</span></a>`
@@ -29,12 +48,14 @@ function sitePage(url, titles) {
     <script>window.leaks=[];for(const t of ["keydown","keyup","input","paste","dragstart","drop"])addEventListener(t,e=>{if(e.target.id==="sohbet-klasorleri")leaks.push(t)},true)</script>`;
 }
 
-// lang: "en" or "tr" picks the panel's language; left out, the panel decides by itself.
-export async function launch({ lang, titles = [], width = 1280, height = 800, colorScheme = "light" } = {}) {
+// lang: "en" or "tr" picks the panel's language; left out, nothing was chosen yet.
+// browserLang: the language of Chrome itself.
+export async function launch({ lang, browserLang = "en", titles = [], width = 1280, height = 800, colorScheme = "light" } = {}) {
   const context = await chromium.launchPersistentContext("", {
     headless: true, channel: "chromium", executablePath: process.env.CHROME || undefined,
     viewport: { width, height }, colorScheme, acceptDownloads: true,
-    args: ["--no-sandbox", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND", `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+    env: { ...process.env, LANGUAGE: browserLang },
+    args: [`--lang=${browserLang}`, "--no-sandbox", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND", `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   });
   const outside = [];
   await context.route(/^https?:/, (route) => {

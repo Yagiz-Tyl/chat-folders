@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { launch, openTab, seed, saved, id, EXTENSION } from "./browser.mjs";
+import { launch, openTab, seed, saved, id, thread, EXTENSION } from "./browser.mjs";
 
 const TITLES = ["Introduction to AI", "Özvektör nedir", "Fizik ödevi", "<img src=x onerror=window.pwn=1> İzmir gezisi", "INTERNET kurulumu"];
 const folder = (n, name, more = {}) => ({ id: id(900 + n), name, color: "#3b76d1", parentId: null, createdAt: 1, ...more });
@@ -398,13 +398,12 @@ test("both languages have the same messages", async () => {
   const used = new Set([...code.matchAll(/\b(?:t|text)\("([\w.]+)"/g), ...code.matchAll(/"(error\.\w+)"/g)].map((m) => m[1]));
   assert.deepEqual([...used].filter((key) => !(key in en)), []);
   assert.deepEqual(Object.keys(en).filter((key) => !used.has(key)), []);
-  for (const lang of ["en", "tr"]) {
-    const { name, description } = JSON.parse(await readFile(`${EXTENSION}/_locales/${lang}/messages.json`, "utf8"));
-    assert.ok(name.message.length <= 75 && description.message.length <= 132, lang);
-  }
+  const { appName, appDescription } = JSON.parse(await readFile(`${EXTENSION}/_locales/en/messages.json`, "utf8"));
+  assert.ok(appName.message.length <= 75 && appDescription.message.length <= 132);
 });
 
-scenario("English: a new install starts in English and works end to end", { lang: undefined }, async (b) => {
+scenario("English: a new install starts in English, even in a Turkish browser, and works end to end", { lang: undefined, browserLang: "tr" }, async (b) => {
+  assert.deepEqual(await b.worker.evaluate(() => [chrome.i18n.getUILanguage(), chrome.runtime.getManifest().name]), ["tr", "Chat Folders"]);
   const t = await openTab(b);
   await t.click("Open chat folders");
   await t.sees("What is stored?");
@@ -428,19 +427,26 @@ scenario("English: a new install starts in English and works end to end", { lang
   assert.deepEqual(t.errors, []);
 });
 
-scenario("language: people who used an earlier version keep Turkish, and can switch", { lang: undefined }, async (b) => {
-  await b.worker.evaluate(() => store.set({ ui: { consent: 2, open: true } })); // as 0.4.0 left it
+scenario("language: English after an update, and a chosen language stays", { lang: undefined, browserLang: "tr" }, async (b) => {
+  await b.worker.evaluate(() => store.set({ ui: { consent: 2, open: true, lang: "tr" } })); // as 0.5.0 left it, without asking
   const one = await openTab(b);
-  await one.sees("Klasörler");
+  await one.sees("Create your first folder");
+  const pick = (tab, lang) => tab.ask(({ all }, value) => { const e = all("select")[0]; e.value = value; e.dispatchEvent(new Event("change")); }, lang);
+  await one.click("Settings and data");
+  await one.sees("Shift+K or click"); // not the name a Turkish Chrome gives to the key
+  await pick(one, "tr");
+  await one.sees("Ayarlar ve verilerin");
   const two = await openTab(b);
   await two.sees("Klasörler");
+  await b.worker.evaluate(() => actions.wipe());
+  await two.sees("Hangi bilgilerin saklanıyor?");
+  await one.click("Kabul et ve başla");
+  await one.sees("İlk klasörünü oluştur");
   await one.click("Ayarlar ve veriler");
-  await one.ask(({ all }) => { const e = all("select")[0]; e.value = "en"; e.dispatchEvent(new Event("change")); });
+  await pick(one, "en");
   await one.sees("Settings and your data");
   await two.sees("Create your first folder");
   assert.equal(await two.ask(({ root }) => root.querySelector(".root").lang), "en");
-  await b.worker.evaluate(() => actions.wipe());
-  await one.sees("What is stored?");
 });
 
 scenario("errors from the background are shown in the panel's language", { lang: "en" }, async (b) => {
@@ -458,19 +464,56 @@ scenario("errors from the background are shown in the panel's language", { lang:
 });
 
 for (const [site, url] of [["claude", `https://claude.ai/project/${id(50)}`], ["chatgpt", "https://chatgpt.com/g/g-p-0123abcd-physics/project"]]) {
-  scenario(`project page: its chats come to the list (${site})`, { lang: "en" }, async (b) => {
+  scenario(`project page: its chats come first, under the project's name (${site})`, { lang: "en" }, async (b) => {
     await seed(b, { folders: [folder(1, "School")], chats: [] });
     const t = await openTab(b, url);
     await t.click("Open chat folders");
     await t.click("Unfiled chats");
     await t.click("Get my chats");
-    assert.deepEqual(await t.rows(), TITLES);
+    const others = ["Ordinary chat 90", "Ordinary chat 91"];
+    assert.deepEqual(await t.rows(), [...TITLES, ...others]);
+    const text = await t.text();
+    const places = ["Thesis", TITLES[0], "Other chats", others[0]].map((part) => text.indexOf(part));
+    assert.ok(places.every((place, n) => place > (places[n - 1] ?? -1)), text);
+    assert.ok(!text.includes("Get this project’s chats"));
+    // Only the project's chats get selected.
+    await t.click(`Select all (${TITLES.length})`);
+    await t.sees(`${TITLES.length} selected`);
+    await t.click("Cancel");
     await t.click("Add to folder: Fizik ödevi");
     await t.click("School");
     await t.sees("was added to School");
     assert.deepEqual((await saved(b)).chats.map((c) => [c.site, c.id, c.title]), [[site, id(2), "Fizik ödevi"]]);
   });
 }
+
+scenario("project page opened after the list was fetched: one button brings its chats to the top", { lang: "en" }, async (b) => {
+  const project = "https://chatgpt.com/g/g-p-0123abcd-physics";
+  await seed(b, { folders: [], chats: [] });
+  const t = await openTab(b, "https://chatgpt.com/");
+  await t.click("Open chat folders");
+  await t.click("Unfiled chats");
+  await t.click("Get my chats");
+  assert.deepEqual(await t.rows(), TITLES);
+  assert.ok(!(await t.text()).includes("Get this project’s chats"));
+  // The site changes pages without loading again.
+  await t.page.evaluate(([to, chats]) => {
+    history.pushState({}, "", to);
+    document.title = "ChatGPT - Thesis";
+    document.querySelector("main").innerHTML = chats.map(([href, title]) => `<a href="${href}"><div>${title}</div></a>`).join("");
+  }, [`${project}/project`, [[`${project}/c/${id(60)}`, "Chapter one"], [`${project}/c/${id(2)}`, "Fizik ödevi"]]]);
+  await t.click("Get this project’s chats");
+  await t.sees("Thesis");
+  assert.deepEqual((await t.rows()).slice(0, 2).sort(), ["Chapter one", "Fizik ödevi"]);
+  assert.equal((await t.rows()).length, TITLES.length + 1);
+  // On one of its chats the heading stays; elsewhere it goes away.
+  await t.page.evaluate((to) => { history.pushState({}, "", to); document.title = "Chapter one"; }, `${project}/c/${id(60)}`);
+  await t.sees("Open chat\nChapter one");
+  await t.sees("Thesis");
+  await t.page.evaluate(() => { history.pushState({}, "", "/"); document.title = "ChatGPT"; });
+  await t.until(async () => !(await t.text()).includes("Thesis"), "heading gone");
+  assert.equal((await t.rows()).length, TITLES.length + 1);
+});
 
 scenario("search: words in any order, tags with #", { lang: "en" }, async (b) => {
   await seed(b, { folders: [folder(1, "School")], chats: [chat(0, "Physics homework", { folderId: id(901), tags: ["urgent"] }), chat(1, "Physics exam", { folderId: id(901) })] });
@@ -514,4 +557,91 @@ scenario("suggestions: short folder names count, common words don't", { lang: "e
   await t.click("Move 2 chats");
   await t.sees("2 chats moved to the suggested folders.");
   assert.deepEqual((await saved(b)).chats.map((c) => [c.title, c.folderId]).sort(), [["How to fix the tax form", id(902)], ["SQL join question", id(901)]]);
+});
+
+scenario("newer Claude project: threads are listed, filed and opened again", { lang: "en" }, async (b) => {
+  await seed(b, { folders: [folder(1, "School")], chats: [] });
+  const t = await openTab(b, "https://claude.ai/code/project/chan_LinksDemo");
+  await t.click("Open chat folders");
+  await t.click("Unfiled chats");
+  await t.click("Get my chats");
+  assert.deepEqual(await t.rows(), [...TITLES, "Ordinary chat"]);
+  await t.sees("Big project");
+  await t.click("Add to folder: Fizik ödevi");
+  await t.click("School");
+  await t.sees("was added to School");
+  assert.deepEqual((await saved(b)).chats.map((c) => [c.id, c.title]), [[thread("LinksDemo", 2), "Fizik ödevi"]]);
+  await t.click("Folders");
+  await t.click("Fizik ödevi");
+  await t.until(() => t.page.url() === `https://claude.ai/code/project/chan_LinksDemo?thread=${thread("LinksDemo", 2).split("/")[1]}`, "thread opened");
+  await t.sees("Open chat\nFizik ödevi");
+  // A backup keeps it, too.
+  const data = await saved(b);
+  await b.worker.evaluate(async (d) => { await actions.wipe(); await actions.accept(); await mutate("put", { ...d, backup: true }); }, data);
+  assert.deepEqual(await saved(b), data);
+});
+
+scenario("newer Claude project: moving to another thread never mixes up the names", { lang: "en" }, async (b) => {
+  const address = (n) => `/code/project/chan_LinksDemo?thread=${thread("LinksDemo", n).split("/")[1]}`;
+  await seed(b, { folders: [folder(1, "School")], chats: [chat(0, TITLES[1], { id: thread("LinksDemo", 1), folderId: id(901) })] });
+  const t = await openTab(b, `https://claude.ai${address(2)}`);
+  await t.click("Open chat folders");
+  await t.sees("Open chat\nFizik ödevi");
+  await t.page.evaluate(([to, title]) => { history.pushState({}, "", to); setTimeout(() => { document.querySelector("section div div:last-child").textContent = title; }, 1800); }, [address(1), TITLES[1]]);
+  await t.page.waitForTimeout(4500);
+  assert.equal((await saved(b)).chats[0].title, TITLES[1]);
+  await t.sees("Open chat\nÖzvektör nedir");
+});
+
+scenario("open chat: its box stays in view in a scrolled panel, also when moving within the site", { lang: "en", titles: Array.from({ length: 40 }, (_, n) => `Chat number ${n}`) }, async (b) => {
+  // Ids as long as the real ones.
+  const project = "chan_01AbCdEfGhJkMnPqRsTuVwXy", open = "cmsg_01AbCdEfGhJkMnPqRsTuVwXyZaBcDeFgHiJkMnPqRsTuVwXy";
+  await seed(b, { folders: [folder(1, "School")], chats: [] });
+  const t = await openTab(b);
+  await t.click("Open chat folders");
+  await t.click("Unfiled chats");
+  await t.click("Get my chats");
+  const scrollDown = () => t.ask(({ root }) => { const body = root.querySelector(".body"); body.scrollTop = 1e6; return body.scrollTop; });
+  assert.ok(await scrollDown() > 200);
+  for (const address of [`/code/project/${project}?thread=${open}`, `/chat/${id(3)}`]) {
+    await t.page.evaluate((to) => { history.pushState({}, "", "/new"); setTimeout(() => history.pushState({}, "", to), 1500); }, address);
+    await t.sees("When you open a chat");
+    await scrollDown();
+    await t.sees("Open chat\n");
+    // Visible without scrolling, and the button really is on top.
+    assert.ok(await t.ask(({ all, root }) => {
+      const r = all(".now button")[0].getBoundingClientRect();
+      return r.top > 0 && r.bottom < innerHeight && root.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).textContent === "Add to folder";
+    }), address);
+  }
+  await t.page.evaluate((to) => history.pushState({}, "", to), `/code/project/${project}?thread=${open}`);
+  await t.until(() => t.ask(({ all }) => all(".now").length === 1));
+  await t.page.waitForTimeout(3500);
+  await scrollDown();
+  await t.click("Add to folder");
+  await t.fill("Thread name", "Trip plans");
+  await t.click("School");
+  await t.until(async () => (await saved(b)).chats[0]?.id === `${project}/${open}`, "filed");
+  assert.equal((await saved(b)).chats[0].title, "Trip plans");
+});
+
+scenario("newer Claude project whose threads can't be read: explained, filed under a typed name", { lang: "en" }, async (b) => {
+  await seed(b, { folders: [folder(1, "School")], chats: [] });
+  const t = await openTab(b, "https://claude.ai/code/project/chan_PlainDemo");
+  await t.click("Open chat folders");
+  await t.click("Unfiled chats");
+  await t.click("Get my chats");
+  await t.sees("This project’s threads can’t be listed.");
+  assert.ok(!(await t.text()).includes("Get this project’s chats"));
+  assert.deepEqual(await t.rows(), ["Ordinary chat"]);
+  await t.page.goto(`https://claude.ai/code/project/chan_PlainDemo?thread=${thread("PlainDemo", 3).split("/")[1]}`);
+  await t.sees("Big project");
+  await t.click("Add to folder");
+  await t.fill("Thread name", "Trip plans");
+  await t.click("School");
+  await t.sees("“Trip plans” was added to School.");
+  await t.page.waitForTimeout(1500);
+  assert.deepEqual((await saved(b)).chats.map((c) => [c.id, c.title]), [[thread("PlainDemo", 3), "Trip plans"]]);
+  await t.page.reload();
+  await t.sees("Open chat\nTrip plans");
 });

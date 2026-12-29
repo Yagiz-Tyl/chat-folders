@@ -169,6 +169,14 @@
     toast(folder ? t("placed", short(name(chat)), pathName(folder)) : t("unplaced", short(name(chat))), t("undo"), undo);
   }
 
+  // For a thread whose name cannot be read from the page.
+  async function rename(chat, title) {
+    chat.title = title;
+    seen.set(chatKey(chat), { ...seen.get(chatKey(chat)), site: chat.site, id: chat.id, title });
+    if (chats.has(chatKey(chat))) await run("saveChat", { chat, patch: {} });
+    else render();
+  }
+
   // Applies the same change to every selected chat. Can be undone with one press.
   async function changePicked(patchFor, message) {
     const items = [...picked.values()].map((chat) => ({ chat, patch: patchFor(chats.get(chatKey(chat))) }));
@@ -189,9 +197,10 @@
   const placePicked = (folderId) => changePicked(() => ({ folderId }),
     folderId ? t("manyPlaced", picked.size, pathName(folders.get(folderId))) : t("manyUnplaced", picked.size));
 
-  function startSelecting() {
+  function startSelecting(chosen = []) {
     selecting = true;
     picked.clear();
+    for (const chat of chosen) picked.set(chatKey(chat), chat);
     render();
   }
 
@@ -323,8 +332,13 @@
     const saved = chats.get(chatKey(chat));
     const tags = saved?.tags ?? [];
     const setTags = (next) => run("saveChat", { chat, patch: { tags: next } });
+    const unread = current?.unread && chatKey(current) === chatKey(chat);
     return [
       sheetHead(name(chat)),
+      unread && h("div", null,
+        h("h3", null, t("threadName")),
+        h("p", { class: "soft", style: "margin-bottom:8px" }, t("threadNameHint")),
+        textForm({ placeholder: t("threadName"), action: t("save"), focusKey: "sheet-name", submit: (text) => rename(chat, text) })),
       folderPicker({
         chosenId: saved?.folderId, suggestedId: saved?.folderId ? null : suggest(chat),
         onPick: (id) => { closeSheet(); return place(chat, id); },
@@ -571,10 +585,20 @@
         button(t("getChats"), listPage, "main"));
     }
     const hinted = selecting ? 0 : suggestions().length;
+    const project = SK.projectOf(site);
+    const own = project ? list.filter((c) => seen.get(chatKey(c))?.project === project) : [];
+    const unknown = project && SK.projectName(site) && !unlisted.has(project) && ![...seen.values()].some((c) => c.project === project);
     return h("div", null,
       hinted > 0 && button(t("hints", hinted), () => { declined.clear(); openSheet({ kind: "suggest" }); }, "wide hinted", "hints"),
+      unknown && !selecting && button(t("getProjectChats"), listPage, "main wide top", "project"),
+      own.length > 0 && [
+        h("div", { class: "part" }, h("h3", { class: "cut" }, projectNames.get(project) || t("thisProject")),
+          !selecting && h("button", { type: "button", class: "link", "data-focus": "select-project", onclick: () => startSelecting(own) }, t("selectAll", own.length))),
+        chatList(own, `project:${project}`),
+        own.length < list.length && h("div", { class: "part" }, h("h3", null, t("otherChats"))),
+      ].flat(),
       list.length
-        ? chatList(list, "loose")
+        ? chatList(own.length ? list.filter((c) => !own.includes(c)) : list, "loose")
         : h("p", { class: "guide" }, t("allFiled")),
       !selecting && h("div", { class: "guide" },
         button(seen.size ? t("refreshList") : t("getChats"), listPage, "wide", "list"),
@@ -596,7 +620,7 @@
   // "Select several" and, while selecting, "Select all".
   function toolRow(list) {
     if (list.length < 2) return null;
-    if (!selecting) return h("div", { class: "tools" }, h("button", { type: "button", class: "link", "data-focus": "select", onclick: startSelecting }, t("selectSeveral")));
+    if (!selecting) return h("div", { class: "tools" }, h("button", { type: "button", class: "link", "data-focus": "select", onclick: () => startSelecting() }, t("selectSeveral")));
     const all = list.every((c) => picked.has(chatKey(c)));
     return h("div", { class: "tools" }, h("button", {
       type: "button", class: "link", "data-focus": "select-all",
@@ -638,7 +662,7 @@
   const search = h("input", { class: "field", type: "search", "data-focus": "search" });
   const tagBox = h("div", { class: "chips", role: "group" });
   const searchBox = h("div", { class: "search" }, search, tagBox);
-  const nowSlot = h("div");
+  const nowSlot = h("div", { class: "now-slot" }); // outside the scrolling part, so it is always in view
   const listSlot = h("div");
   const toastBox = h("div", { class: "toast", role: "status", hidden: true });
   const shade = h("div", { class: "shade", hidden: true, onclick: closeSheet });
@@ -648,13 +672,14 @@
   const barCancel = button("", () => stopSelecting());
   const bar = h("div", { class: "bar", hidden: true }, barCount, barCancel, barButton);
   const file = h("input", { type: "file", accept: "application/json,.json", hidden: true, onchange: importBackup });
-  const main = h("div", null, nowSlot, searchBox, listSlot);
+  const main = h("div", null, searchBox, listSlot);
   const intro = h("div", { class: "guide", hidden: true });
   const menuButton = iconButton("more", "", () => openMenu(), "menu");
   const closeButton = iconButton("close", "", () => setOpen(false));
   const heading = h("h1");
   const panel = h("aside", { class: "panel", hidden: true },
     h("header", null, heading, menuButton, closeButton),
+    nowSlot,
     h("div", { class: "body" }, intro, main),
     bar, shade, sheetBox, toastBox, file);
   root.append(edge, note, panel);
@@ -707,7 +732,9 @@
     if (!ui.open) return;
     intro.hidden = ui.accepted;
     main.hidden = menuButton.hidden = !ui.accepted;
+    nowSlot.hidden = !ui.accepted || Boolean(problem) || selecting;
     if (!ui.accepted) {
+      sheetBox.hidden = shade.hidden = bar.hidden = true;
       if (!intro.childElementCount) renderIntro();
       return;
     }
@@ -720,7 +747,7 @@
           h("p", null, t("problemText", problem)),
           button(t("retry"), sync), button(t("settings"), openMenu));
       } else intro.replaceChildren();
-      nowSlot.replaceChildren(selecting ? "" : nowBox());
+      nowSlot.replaceChildren(nowBox());
       renderSearch();
       renderList();
       panel.classList.toggle("selecting", selecting);
@@ -896,7 +923,6 @@
     copies = null;
     index = null;
     intro.replaceChildren();
-    sheetBox.hidden = shade.hidden = true;
     render();
     toast(t("wiped"));
   }
@@ -927,11 +953,16 @@
   // When moving within the site, the address changes at once and the tab title a bit later.
   // Until the title changes or 3 seconds pass, the old chat's name isn't given to the new one.
   const nav = { href: null, title: "", at: 0 };
+  const projectNames = new Map(); // of the projects opened in this tab, in memory only
+  const unlisted = new Set(); // projects whose threads could not be listed
   let lastSignature = "";
+
+  // null: not known, because a closed panel reads nothing from the page itself.
+  const pageTitle = () => (!SK.inProject(site) ? document.title : ui.open ? SK.threadTitle() : null);
 
   function trackNavigation() {
     if (nav.href === location.href) return;
-    Object.assign(nav, { href: location.href, title: nav.href === null ? "" : document.title, at: Date.now() });
+    Object.assign(nav, { href: location.href, title: nav.href === null ? "" : pageTitle(), at: Date.now() });
   }
 
   // Looks only at the open chat's address and tab title. Does not read the chat list.
@@ -939,13 +970,20 @@
     trackNavigation();
     const ref = parseChatUrl(location.href);
     if (ref) {
-      const settled = document.title !== nav.title || Date.now() - nav.at > 3000;
-      const title = (settled && SK.documentTitle(site)) || seen.get(chatKey(ref))?.title || "";
-      current = { ...ref, title };
-      refreshTitles([current]);
+      const settled = (nav.title !== null && pageTitle() !== nav.title) || Date.now() - nav.at > 3000;
+      const thread = SK.isThread(ref);
+      let read = settled ? (thread ? SK.threadTitle() : SK.documentTitle(site)) : "";
+      const before = seen.get(chatKey(ref))?.title || chats.get(chatKey(ref))?.title;
+      if (before && read.endsWith(` - ${before}`)) read = before; // the tab can also name the project
+      const known = seen.get(chatKey(ref))?.title || (thread && (chats.get(chatKey(ref))?.title || SK.documentTitle(site))) || "";
+      current = { ...ref, title: read || known, unread: thread && settled && !read };
+      if (read) refreshTitles([current]);
     } else current = null;
     root.classList.toggle("dark", isDark());
-    const signature = JSON.stringify([current, root.className]);
+    const project = SK.projectOf(site);
+    const projectName = SK.projectName(site);
+    if (project && projectName) projectNames.set(project, projectName);
+    const signature = JSON.stringify([current, root.className, project, projectName]);
     const changed = signature !== lastSignature;
     lastSignature = signature;
     return changed;
@@ -960,8 +998,16 @@
   // When the user presses the button, reads the chats loaded on the page at that moment, once.
   function listPage() {
     const listed = SK.visibleChats(site);
-    if (!listed.length) return toast(t("noChatsFound"));
-    for (const chat of listed) seen.set(chatKey(chat), chat);
+    if (SK.inProject(site) && !listed.some(SK.isThread)) {
+      unlisted.add(SK.projectOf(site));
+      toast(t("threadsNotListed"));
+    } else if (!listed.length) toast(t("noChatsFound"));
+    if (!listed.length) return render();
+    // What was just read comes first, in the page's order.
+    const before = new Map(seen);
+    seen.clear();
+    for (const chat of listed) seen.set(chatKey(chat), { ...chat, project: chat.project ?? before.get(chatKey(chat))?.project });
+    for (const [key, chat] of before) if (!seen.has(key)) seen.set(key, chat);
     refreshTitles(listed);
     render();
   }
